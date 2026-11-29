@@ -18,7 +18,7 @@ from flask import Flask, jsonify, redirect, request, send_from_directory, sessio
 DATA = Path(__file__).with_name("doses.json")
 
 # EDIT THIS: BCM GPIO pin of the LED for each box. Set to None if the LEDs are not on the Pi.
-LED_PINS = {1: 17, 2: 27, 3: 22}
+LED_PINS = {1: 17, 2: 22, 3: 27}
 
 # Login. EDIT THIS: credentials and the key the robot sends in the X-Robot-Key header.
 USERNAME = "admin"

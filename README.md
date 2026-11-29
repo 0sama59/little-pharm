@@ -18,7 +18,7 @@ See the comments inside pharmacist.service.
 Medicines are saved in doses.json next to app.py (on the Pi's SD card). Delete the file to reset.
 
 ## LEDs
-LED_PINS at the top of app.py = BCM GPIO pin per box (17, 27, 22 are placeholders).
+LED_PINS at the top of app.py = BCM GPIO pin per box: box 1 = GPIO 17, box 2 = GPIO 22, box 3 = GPIO 27.
 
 ## Robot code on the same Pi
 GET  http://localhost:5000/api/due               -> due doses, earliest first
