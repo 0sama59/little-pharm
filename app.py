@@ -104,20 +104,31 @@ def is_due(d):
 leds = {}
 try:
     from gpiozero import LED
-
-    for box, pin in LED_PINS.items():
-        if pin is not None:
-            leds[box] = LED(pin)
 except Exception as e:
-    print("LEDs disabled:", e)
+    LED = None
+    print("LEDs disabled (gpiozero not available):", e)
+
+if LED is not None:
+    # Set up each LED on its own, so one bad pin doesn't disable the others.
+    for box, pin in LED_PINS.items():
+        if pin is None:
+            continue
+        try:
+            leds[box] = LED(pin)
+        except Exception as e:
+            print(f"LED for box {box} (GPIO {pin}) disabled:", e)
 
 
 def led_loop():
     while True:
-        with lock:
-            due_boxes = {d["box"] for d in load() if is_due(d)}
-        for box, led in leds.items():
-            led.on() if box in due_boxes else led.off()
+        # Keep the loop alive on errors (e.g. a corrupted doses.json), so LEDs don't freeze.
+        try:
+            with lock:
+                due_boxes = {d["box"] for d in load() if is_due(d)}
+            for box, led in leds.items():
+                led.on() if box in due_boxes else led.off()
+        except Exception as e:
+            print("LED loop error:", e)
         time.sleep(2)
 
 
