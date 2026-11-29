@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Pharmacist</title>
+<style>
+  :root { --bg:#f3f7f6; --ink:#16302b; --teal:#0f6b5c; --line:#cfe0dc; --due:#d9482b; --card:#fff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
+  .wrap { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { margin:0 0 4px; font-size:1.6rem; }
+  p.sub { margin:0 0 24px; color:#4d6b64; }
+  form { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; display:grid; grid-template-columns:2fr 1fr 1fr auto; gap:12px; align-items:end; }
+  @media (max-width:600px){ form{ grid-template-columns:1fr 1fr; } form .name{ grid-column:1/-1; } }
+  label { display:block; font-size:.9rem; margin-bottom:4px; }
+  input, select { width:100%; padding:10px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; }
+  button { padding:10px 16px; border:0; border-radius:6px; background:var(--teal); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--teal); border:1px solid var(--teal); }
+  button.del { background:transparent; color:#7a8f89; padding:10px; }
+  #msg { min-height:1.5em; color:var(--due); margin:8px 0 16px; }
+  h2 { font-size:1.1rem; margin:24px 0 10px; }
+  .boxes { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .box { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .box.due { border:2px solid var(--due); }
+  .box h3 { margin:0 0 6px; font-size:1rem; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 0; border-top:1px solid var(--line); }
+  .row button.take { order:1; flex-basis:100%; }
+  .row:first-of-type { border-top:0; }
+  .row .t { font-variant-numeric:tabular-nums; font-weight:600; }
+  .row .n { flex:1; word-break:break-word; }
+  .row.due .t, .row.due .n { color:var(--due); }
+  .row.done .n, .row.done .t { text-decoration:line-through; color:#7a8f89; }
+  .empty { color:#7a8f89; font-size:.9rem; }
+  :focus-visible { outline:2px solid var(--teal); outline-offset:2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h1>Little Pharmacist</h1><button class="ghost" id="out">Log out</button></div>
+  <p class="sub">Add a medicine, its time, and the box it sits in. The robot brings it when the time comes.</p>
+
+  <form id="f">
+    <div class="name"><label for="name">Medicine name</label><input id="name" maxlength="40" required></div>
+    <div><label for="time">Time</label><input id="time" type="time" required></div>
+    <div><label for="box">Box</label>
+      <select id="box"><option>1</option><option>2</option><option>3</option></select></div>
+    <button type="submit">Add medicine</button>
+  </form>
+  <div id="msg" role="alert"></div>
+
+  <h2>Boxes</h2>
+  <div class="boxes" id="boxes"></div>
+</div>
+<script>
+const msg = document.getElementById('msg');
+function esc(s){ return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function load() {
+  const r = await fetch('/api/doses');
+  if (r.status === 401) { location = '/login'; return; }
+  const doses = await r.json();
+  const el = document.getElementById('boxes');
+  el.innerHTML = '';
+  [1,2,3].forEach(b => {
+    const list = doses.filter(d => d.box === b);
+    const div = document.createElement('div');
+    div.className = 'box' + (list.some(d => d.due) ? ' due' : '');
+    div.innerHTML = '<h3>Box ' + b + '</h3>' + (list.length ? '' : '<div class="empty">No medicine yet.</div>');
+    list.forEach(d => {
+      const r = document.createElement('div');
+      r.className = 'row' + (d.due ? ' due' : '') + (d.taken_today ? ' done' : '');
+      r.innerHTML = '<span class="t">' + d.time + '</span><span class="n">' + esc(d.name) + '</span>';
+      if (d.due) {
+        const t = document.createElement('button'); t.className = 'ghost take'; t.textContent = 'Mark taken';
+        t.onclick = async () => { await fetch('/api/doses/' + d.id + '/taken', {method:'POST'}); load(); };
+        r.appendChild(t);
+      }
+      const x = document.createElement('button'); x.className = 'del'; x.textContent = 'Delete';
+      x.setAttribute('aria-label', 'Delete ' + d.name);
+      x.onclick = async () => { await fetch('/api/doses/' + d.id, {method:'DELETE'}); load(); };
+      r.appendChild(x);
+      div.appendChild(r);
+    });
+    el.appendChild(div);
+  });
+}
+
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault(); msg.textContent = '';
+  const res = await fetch('/api/doses', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name: document.getElementById('name').value, time: document.getElementById('time').value, box: document.getElementById('box').value})});
+  if (!res.ok) { msg.textContent = (await res.json()).error; return; }
+  e.target.reset(); load();
+});
+document.getElementById('out').onclick = async () => { await fetch('/logout', {method:'POST'}); location = '/login'; };
+load(); setInterval(load, 5000);
+</script>
+</body>
+</html>

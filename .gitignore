@@ -1,0 +1,15 @@
+# Runtime data and secrets created by app.py
+doses.json
+.secret_key
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

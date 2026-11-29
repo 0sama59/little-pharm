@@ -1,0 +1,16 @@
+# Auto-start on boot. On the Pi:
+#   sudo cp pharmacist.service /etc/systemd/system/
+#   (edit User= and the two paths if your folder or username differ)
+#   sudo systemctl enable --now pharmacist
+[Unit]
+Description=Little Pharmacist site
+After=network.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/pharmacist-site
+ExecStart=/usr/bin/python3 /home/pi/pharmacist-site/app.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

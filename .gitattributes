@@ -1,0 +1,2 @@
+# Keep LF line endings so files work on the Raspberry Pi (systemd, python3 shebangs)
+* text=auto eol=lf
