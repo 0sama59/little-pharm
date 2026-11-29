@@ -10,7 +10,7 @@ import secrets
 import threading
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
@@ -95,9 +95,22 @@ def today():
     return datetime.now().strftime("%Y-%m-%d")
 
 
+def last_slot(d):
+    """Date ("YYYY-MM-DD") of the latest time this dose was scheduled: today if its time has
+    passed, otherwise yesterday. None if that is before the dose was added."""
+    now = datetime.now()
+    day = now.date()
+    if now.strftime("%H:%M") < d["time"]:
+        day -= timedelta(days=1)
+    slot = day.isoformat()
+    return None if slot < d.get("created", today()) else slot
+
+
 def is_due(d):
-    """Due = today's time has passed and it has not been marked taken today."""
-    return datetime.now().strftime("%H:%M") >= d["time"] and d.get("last_taken") != today()
+    """Due = its latest scheduled time has passed and that one was not marked taken.
+    Stays due (LED on) until Mark taken, even past midnight."""
+    slot = last_slot(d)
+    return slot is not None and (d.get("last_taken") or "") < slot
 
 
 # ---------- LEDs ----------
@@ -162,7 +175,7 @@ def add_dose():
         return jsonify(error="Time must look like 08:30."), 400
     if box not in (1, 2, 3):
         return jsonify(error="Box must be 1, 2 or 3."), 400
-    dose = {"id": uuid.uuid4().hex[:8], "name": name, "time": t, "box": box, "last_taken": None}
+    dose = {"id": uuid.uuid4().hex[:8], "name": name, "time": t, "box": box, "last_taken": None, "created": today()}
     with lock:
         doses = load()
         doses.append(dose)
@@ -183,8 +196,10 @@ def taken(dose_id):
     with lock:
         doses = load()
         for d in doses:
-            if d["id"] == dose_id:
-                d["last_taken"] = today()
+            # Record which scheduled day was taken, so a dose missed yesterday and taken
+            # after midnight still comes due again tonight.
+            if d["id"] == dose_id and last_slot(d):
+                d["last_taken"] = last_slot(d)
         save(doses)
     return "", 204
 
