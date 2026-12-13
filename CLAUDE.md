@@ -6,7 +6,7 @@ Mobile-robot project for the Purpose Challenge Bootcamp (Smart City, Innovation 
 
 - **Backend:** Python + Flask
 - **Frontend:** HTML, CSS, JavaScript
-- **Database:** use Supabase only when needed (the current app stores doses in `doses.json`)
+- **Database:** use Supabase only when needed. Doses stay in `doses.json` on the Pi (works offline). The medicines reference list is in Supabase project `little-pharm` (`dclgeukzfvoiavnvpzsq`), table `medicines` (generic_name, brand_name, used_for), read-only for the public publishable key in `static/medicines-db.js`. Imported from openFDA drug labels.
 
 ## Current code
 
