@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medicines · Little Pharmacist</title>
+<style>
+  :root { color-scheme:dark; --bg:#0f1715; --card:#17221f; --field:#0f1715; --ink:#e3eeeb; --muted:#93aaa4; --teal:#3fb39c; --btn:#14806d; --line:#2a3a36; --due:#ff7a5c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
+  .wrap { max-width:960px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { margin:0; font-size:1.6rem; }
+  .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:24px; }
+  nav { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+  nav a { color:var(--muted); text-decoration:none; padding:8px 12px; border-radius:6px; }
+  nav a:hover { color:var(--ink); background:var(--card); }
+  nav a[aria-current] { color:var(--ink); background:var(--card); border:1px solid var(--line); }
+  button { padding:10px 16px; border:0; border-radius:6px; background:var(--btn); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--teal); border:1px solid var(--teal); }
+  button:disabled { opacity:.4; cursor:default; }
+  input { width:100%; padding:12px; border:1px solid var(--line); border-radius:8px; font:inherit; background:var(--card); color:var(--ink); }
+  :focus-visible { outline:2px solid var(--teal); outline-offset:2px; }
+  .info { color:var(--muted); font-size:.9rem; margin:8px 0 16px; min-height:1.4em; }
+  .info.err { color:var(--due); }
+  .list { display:grid; gap:10px; }
+  .med { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .med h2 { margin:0; font-size:1.05rem; }
+  .med .brand { color:var(--teal); font-size:.85rem; }
+  .med p { margin:6px 0 0; color:var(--muted); font-size:.92rem; }
+  .pager { display:flex; justify-content:space-between; align-items:center; margin-top:16px; color:var(--muted); font-size:.9rem; }
+  .note { color:var(--muted); font-size:.8rem; margin-top:24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><h1>Little Pharmacist</h1>
+    <nav><a href="/">Boxes</a><a href="/dashboard">Dashboard</a><a href="/medicines" aria-current="page">Medicines</a><button class="ghost" id="out">Log out</button></nav></header>
+
+  <label for="q" style="display:block;margin-bottom:6px">Search medicines by name or brand</label>
+  <input id="q" type="search" placeholder="e.g. ibuprofen, aspirin, metformin" autocomplete="off">
+  <p class="info" id="info" role="status"></p>
+  <div class="list" id="list"></div>
+  <div class="pager"><button class="ghost" id="prev" disabled>‹ Previous</button><span id="page"></span><button class="ghost" id="next" disabled>Next ›</button></div>
+  <p class="note">Data: U.S. FDA drug labels (openFDA), shortened. For reference only, not medical advice. Needs internet.</p>
+</div>
+<script src="/static/medicines-db.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const PER = 25;
+let offset = 0, total = 0, timer, seq = 0;
+
+async function run() {
+  const my = ++seq, q = $('q').value;
+  $('info').className = 'info'; $('info').textContent = 'Loading…';
+  try {
+    const res = await searchMedicines(q, PER, offset, true);
+    if (my !== seq) return;               // a newer search already started
+    total = res.total;
+    $('info').textContent = total ? total.toLocaleString() + ' medicine' + (total === 1 ? '' : 's') + (q.trim() ? ' found' : ' in the database') : 'No medicine found.';
+    $('list').innerHTML = res.rows.map(m =>
+      '<article class="med"><h2>' + esc(m.generic_name) + '</h2>' +
+      (m.brand_name && m.brand_name !== m.generic_name ? '<div class="brand">Brand: ' + esc(m.brand_name) + '</div>' : '') +
+      '<p>' + esc(m.used_for) + '</p></article>').join('');
+    $('page').textContent = total ? (offset + 1) + '–' + Math.min(offset + PER, total) + ' of ' + total.toLocaleString() : '';
+    $('prev').disabled = offset === 0;
+    $('next').disabled = offset + PER >= total;
+  } catch (e) {
+    if (my !== seq) return;
+    $('info').className = 'info err';
+    $('info').textContent = 'Could not reach the medicines database. Check the internet connection.';
+    $('list').innerHTML = '';
+  }
+}
+$('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { offset = 0; run(); }, 250); });
+$('prev').onclick = () => { offset = Math.max(0, offset - PER); run(); scrollTo(0, 0); };
+$('next').onclick = () => { offset += PER; run(); scrollTo(0, 0); };
+$('out').onclick = async () => { await fetch('/logout', {method:'POST'}); location = '/login'; };
+run();
+</script>
+</body>
+</html>
