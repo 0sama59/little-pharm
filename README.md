@@ -1,4 +1,13 @@
-# Little Pharmacist: runs on the Raspberry Pi (no internet needed)
+# Little Pharmacist: runs on the Raspberry Pi
+
+Pages (tabs at the top right):
+- Boxes (/): doses per box, Mark taken.
+- Dashboard (/dashboard): month calendar, colored days = medicine scheduled (dot color = box).
+  Schedule a medicine with a repeat: every day, every N weeks on chosen weekdays, every N days, or once.
+- Medicines (/medicines): search medicines and what they are used for. Data is in Supabase
+  (table `medicines`, imported from openFDA drug labels). Needs internet on the device viewing the page.
+
+Everything except the Medicines tab works with no internet.
 
 ## Setup
     sudo apt update
@@ -18,7 +27,7 @@ See the comments inside pharmacist.service.
 Medicines are saved in doses.json next to app.py (on the Pi's SD card). Delete the file to reset.
 
 ## LEDs
-LED_PINS at the top of app.py = BCM GPIO pin per box (17, 27, 22 are placeholders).
+LED_PINS at the top of app.py = BCM GPIO pin per box: box 1 = GPIO 17, box 2 = GPIO 22, box 3 = GPIO 27.
 
 ## Robot code on the same Pi
 GET  http://localhost:5000/api/due               -> due doses, earliest first

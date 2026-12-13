@@ -33,11 +33,18 @@
   .row.done .n, .row.done .t { text-decoration:line-through; color:var(--muted); }
   .empty { color:var(--muted); font-size:.9rem; }
   :focus-visible { outline:2px solid var(--teal); outline-offset:2px; }
+  .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  nav { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+  nav a { color:var(--muted); text-decoration:none; padding:8px 12px; border-radius:6px; }
+  nav a:hover { color:var(--ink); background:var(--card); }
+  nav a[aria-current] { color:var(--ink); background:var(--card); border:1px solid var(--line); }
+  .row .rep { flex-basis:100%; color:var(--muted); font-size:.8rem; margin-top:-4px; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div style="display:flex;justify-content:space-between;align-items:center"><h1>Little Pharmacist</h1><button class="ghost" id="out">Log out</button></div>
+  <header class="top"><h1>Little Pharmacist</h1>
+    <nav><a href="/" aria-current="page">Boxes</a><a href="/dashboard">Dashboard</a><a href="/medicines">Medicines</a><button class="ghost" id="out">Log out</button></nav></header>
   <p class="sub">Add a medicine, its time, and the box it sits in. The robot brings it when the time comes.</p>
 
   <form id="f">
@@ -55,6 +62,14 @@
 <script>
 const msg = document.getElementById('msg');
 function esc(s){ return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const WD = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+function repeatText(d) {
+  const r = d.repeat || {type:'daily'};
+  if (r.type === 'once') return 'Once on ' + d.start;
+  if (r.type === 'days') return r.every === 1 ? 'Every day' : 'Every ' + r.every + ' days';
+  if (r.type === 'weeks') return (r.every === 1 ? 'Every week' : 'Every ' + r.every + ' weeks') + ' on ' + r.days.map(x => WD[x]).join(', ');
+  return 'Every day';
+}
 
 async function load() {
   const r = await fetch('/api/doses');
@@ -70,7 +85,7 @@ async function load() {
     list.forEach(d => {
       const r = document.createElement('div');
       r.className = 'row' + (d.due ? ' due' : '') + (d.taken_today ? ' done' : '');
-      r.innerHTML = '<span class="t">' + d.time + '</span><span class="n">' + esc(d.name) + '</span>';
+      r.innerHTML = '<span class="t">' + d.time + '</span><span class="n">' + esc(d.name) + '</span><span class="rep">' + repeatText(d) + '</span>';
       if (d.due) {
         const t = document.createElement('button'); t.className = 'ghost take'; t.textContent = 'Mark taken';
         t.onclick = async () => { await fetch('/api/doses/' + d.id + '/taken', {method:'POST'}); load(); };

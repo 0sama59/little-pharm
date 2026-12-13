@@ -6,13 +6,13 @@ Mobile-robot project for the Purpose Challenge Bootcamp (Smart City, Innovation 
 
 - **Backend:** Python + Flask
 - **Frontend:** HTML, CSS, JavaScript
-- **Database:** use Supabase only when needed (the current app stores doses in `doses.json`)
+- **Database:** use Supabase only when needed. Doses stay in `doses.json` on the Pi (works offline). The medicines reference list is in Supabase project `little-pharm` (`dclgeukzfvoiavnvpzsq`), table `medicines` (generic_name, brand_name, used_for), read-only for the public publishable key in `static/medicines-db.js`. Imported from openFDA drug labels.
 
 ## Current code
 
 The Flask app is at the repo root (`app.py`, `static/index.html`, `static/login.html`, `pharmacist.service`, `README.md`). It runs on the Pi with no internet needed.
 
-Placeholders still to replace in `app.py`: `LED_PINS` (BCM pins) and `ROBOT_KEY`. Do not commit real passwords or keys; move credentials to environment variables or an untracked config file.
+LED pins (BCM): box 1 = GPIO 17, box 2 = GPIO 22, box 3 = GPIO 27. Placeholder still to replace in `app.py`: `ROBOT_KEY`. Do not commit real passwords or keys; move credentials to environment variables or an untracked config file.
 
 ## Git workflow
 

@@ -10,7 +10,7 @@ import secrets
 import threading
 import time
 import uuid
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
@@ -18,7 +18,7 @@ from flask import Flask, jsonify, redirect, request, send_from_directory, sessio
 DATA = Path(__file__).with_name("doses.json")
 
 # EDIT THIS: BCM GPIO pin of the LED for each box. Set to None if the LEDs are not on the Pi.
-LED_PINS = {1: 17, 2: 27, 3: 22}
+LED_PINS = {1: 17, 2: 22, 3: 27}
 
 # Login. EDIT THIS: credentials and the key the robot sends in the X-Robot-Key header.
 USERNAME = "admin"
@@ -95,29 +95,93 @@ def today():
     return datetime.now().strftime("%Y-%m-%d")
 
 
+def repeat_of(d):
+    """The dose's repeat rule. Doses saved before repeats existed are daily from the day added."""
+    return d.get("repeat") or {"type": "daily"}
+
+
+def start_of(d):
+    return date.fromisoformat(d.get("start") or d.get("created") or today())
+
+
+def occurs_on(d, day):
+    """True if the dose is scheduled on this date.
+    Repeat types: daily | days (every N days) | weeks (every N weeks on chosen weekdays,
+    0 = Monday ... 6 = Sunday) | once (only on the start date)."""
+    start = start_of(d)
+    if day < start:
+        return False
+    r = repeat_of(d)
+    kind, every = r["type"], max(1, int(r.get("every", 1)))
+    if kind == "daily":
+        return True
+    if kind == "once":
+        return day == start
+    if kind == "days":
+        return (day - start).days % every == 0
+    if kind == "weeks":
+        week0 = start - timedelta(days=start.weekday())  # Monday of the start week
+        return day.weekday() in r.get("days", []) and ((day - week0).days // 7) % every == 0
+    return False
+
+
+def last_slot(d):
+    """Date ("YYYY-MM-DD") of the latest scheduled time of this dose that has already come
+    (today counts once its time has passed). None if it has never come yet."""
+    now = datetime.now()
+    day = now.date()
+    if now.strftime("%H:%M") < d["time"]:
+        day -= timedelta(days=1)
+    start = start_of(d)
+    r = repeat_of(d)
+    if r["type"] == "once":
+        return start.isoformat() if start <= day else None
+    # Longest gap between two scheduled days is under a year, so look back at most 400 days.
+    for _ in range(400):
+        if day < start:
+            return None
+        if occurs_on(d, day):
+            return day.isoformat()
+        day -= timedelta(days=1)
+    return None
+
+
 def is_due(d):
-    """Due = today's time has passed and it has not been marked taken today."""
-    return datetime.now().strftime("%H:%M") >= d["time"] and d.get("last_taken") != today()
+    """Due = its latest scheduled time has passed and that one was not marked taken.
+    Stays due (LED on) until Mark taken, even past midnight."""
+    slot = last_slot(d)
+    return slot is not None and (d.get("last_taken") or "") < slot
 
 
 # ---------- LEDs ----------
 leds = {}
 try:
     from gpiozero import LED
-
-    for box, pin in LED_PINS.items():
-        if pin is not None:
-            leds[box] = LED(pin)
 except Exception as e:
-    print("LEDs disabled:", e)
+    LED = None
+    print("LEDs disabled (gpiozero not available):", e)
+
+if LED is not None:
+    # Set up each LED on its own, so one bad pin doesn't disable the others.
+    for box, pin in LED_PINS.items():
+        if pin is None:
+            continue
+        try:
+            leds[box] = LED(pin)
+        except Exception as e:
+            print(f"LED for box {box} (GPIO {pin}) disabled:", e)
 
 
 def led_loop():
     while True:
-        with lock:
-            due_boxes = {d["box"] for d in load() if is_due(d)}
-        for box, led in leds.items():
-            led.on() if box in due_boxes else led.off()
+        # Keep the loop alive on errors (e.g. a corrupted doses.json), so LEDs don't freeze.
+        try:
+            with lock:
+                due_boxes = {d["box"] for d in load() if is_due(d)}
+            for box, led in leds.items():
+                led.on() if box in due_boxes else led.off()
+        except Exception as e:
+            print("LED loop error:", e)
         time.sleep(2)
 
 
@@ -136,6 +200,35 @@ def list_doses():
     return jsonify([view(d) for d in doses])
 
 
+def parse_repeat(r):
+    """Check a repeat rule from the form. Returns (rule, error message)."""
+    r = r or {"type": "daily"}
+    if not isinstance(r, dict):
+        return None, "Bad repeat rule."
+    kind = r.get("type")
+    if kind in ("daily", "once"):
+        return {"type": kind}, None
+    try:
+        every = int(r.get("every", 1))
+    except (TypeError, ValueError):
+        every = 0
+    if kind == "days":
+        if not 1 <= every <= 365:
+            return None, "Every N days: N must be 1 to 365."
+        return {"type": "days", "every": every}, None
+    if kind == "weeks":
+        if not 1 <= every <= 52:
+            return None, "Every N weeks: N must be 1 to 52."
+        try:
+            days = sorted({int(x) for x in r.get("days", [])})
+        except (TypeError, ValueError):
+            days = []
+        if not days or not all(0 <= x <= 6 for x in days):
+            return None, "Pick at least one weekday."
+        return {"type": "weeks", "every": every, "days": days}, None
+    return None, "Repeat must be daily, days, weeks or once."
+
+
 @app.post("/api/doses")
 def add_dose():
     body = request.get_json(silent=True) or {}
@@ -151,7 +244,16 @@ def add_dose():
         return jsonify(error="Time must look like 08:30."), 400
     if box not in (1, 2, 3):
         return jsonify(error="Box must be 1, 2 or 3."), 400
-    dose = {"id": uuid.uuid4().hex[:8], "name": name, "time": t, "box": box, "last_taken": None}
+    repeat, err = parse_repeat(body.get("repeat"))
+    if err:
+        return jsonify(error=err), 400
+    start = str(body.get("start") or today())
+    try:
+        date.fromisoformat(start)
+    except ValueError:
+        return jsonify(error="Start date must look like 2026-12-31."), 400
+    dose = {"id": uuid.uuid4().hex[:8], "name": name, "time": t, "box": box, "last_taken": None,
+            "created": today(), "start": start, "repeat": repeat}
     with lock:
         doses = load()
         doses.append(dose)
@@ -172,8 +274,10 @@ def taken(dose_id):
     with lock:
         doses = load()
         for d in doses:
-            if d["id"] == dose_id:
-                d["last_taken"] = today()
+            # Record which scheduled day was taken, so a dose missed yesterday and taken
+            # after midnight still comes due again tonight.
+            if d["id"] == dose_id and last_slot(d):
+                d["last_taken"] = last_slot(d)
         save(doses)
     return "", 204
 
@@ -186,9 +290,42 @@ def due():
     return jsonify([{"id": d["id"], "name": d["name"], "time": d["time"], "box": d["box"]} for d in out])
 
 
+@app.get("/api/calendar")
+def calendar():
+    """Scheduled doses per day for the dashboard calendar. ?month=YYYY-MM (default: this month).
+    Returns {"YYYY-MM-DD": [{id, name, time, box, taken}], ...} for days that have doses."""
+    try:
+        first = date.fromisoformat((request.args.get("month") or today()[:7]) + "-01")
+    except ValueError:
+        return jsonify(error="month must look like 2026-12."), 400
+    nxt = (first + timedelta(days=32)).replace(day=1)
+    with lock:
+        doses = sorted(load(), key=lambda d: d["time"])
+    out = {}
+    day = first
+    while day < nxt:
+        for d in doses:
+            if occurs_on(d, day):
+                out.setdefault(day.isoformat(), []).append({
+                    "id": d["id"], "name": d["name"], "time": d["time"], "box": d["box"],
+                    "taken": d.get("last_taken") == day.isoformat()})
+        day += timedelta(days=1)
+    return jsonify(out)
+
+
 @app.get("/")
 def index():
     return send_from_directory("static", "index.html")
+
+
+@app.get("/dashboard")
+def dashboard():
+    return send_from_directory("static", "dashboard.html")
+
+
+@app.get("/medicines")
+def medicines():
+    return send_from_directory("static", "medicines.html")
 
 
 if __name__ == "__main__":
