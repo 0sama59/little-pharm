@@ -308,14 +308,15 @@ def calendar():
             if occurs_on(d, day):
                 out.setdefault(day.isoformat(), []).append({
                     "id": d["id"], "name": d["name"], "time": d["time"], "box": d["box"],
-                    "taken": d.get("last_taken") == day.isoformat()})
+                    "taken": d.get("last_taken") == day.isoformat(),
+                    "due": is_due(d) and last_slot(d) == day.isoformat()})
         day += timedelta(days=1)
     return jsonify(out)
 
 
 @app.get("/")
 def index():
-    return send_from_directory("static", "index.html")
+    return redirect("/dashboard")
 
 
 @app.get("/dashboard")

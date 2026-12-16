@@ -51,7 +51,11 @@
   .item .t { font-weight:600; font-variant-numeric:tabular-nums; }
   .item .n { flex:1; word-break:break-word; }
   .item.taken .n { text-decoration:line-through; color:var(--muted); }
-  .empty { color:var(--muted); font-size:.9rem; }
+  .empty { color:var(--muted); font-size:.9rem; font-weight:400; }
+  .due-card { border:2px solid var(--due); margin-bottom:16px; }
+  .item.due .t, .item.due .n { color:var(--due); }
+  .item button { padding:6px 10px; font-size:.85rem; }
+  button.del { background:transparent; color:var(--muted); }
 
   form { display:grid; gap:12px; }
   .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
@@ -69,7 +73,12 @@
 <body>
 <div class="wrap">
   <header class="top"><h1>Little Pharmacist</h1>
-    <nav><a href="/">Boxes</a><a href="/dashboard" aria-current="page">Dashboard</a><a href="/medicines">Medicines</a><button class="ghost" id="out">Log out</button></nav></header>
+    <nav><a href="/dashboard" aria-current="page">Dashboard</a><a href="/medicines">Medicines</a><button class="ghost" id="out">Log out</button></nav></header>
+
+  <section class="card due-card" id="dueCard" aria-live="polite" hidden>
+    <h2>Due now <span class="empty">(box LED is on until marked taken)</span></h2>
+    <div id="dueList"></div>
+  </section>
 
   <section class="card" aria-labelledby="month">
     <div class="cal-head">
@@ -152,11 +161,41 @@ function showDay() {
   if (y !== year || m-1 !== month) { $('dayTitle').textContent = 'Pick a day'; return; }
   $('dayTitle').textContent = new Date(y, m-1, d).toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'});
   $('dayList').className = list && list.length ? '' : 'empty';
-  $('dayList').innerHTML = list && list.length
-    ? list.map(x => '<div class="item' + (x.taken ? ' taken' : '') + '"><i class="dot b' + x.box + '"></i><span class="t">' + x.time +
-        '</span><span class="n">' + esc(x.name) + '</span><span class="empty">Box ' + x.box + (x.taken ? ' · taken' : '') + '</span></div>').join('')
-    : 'No medicine on this day.';
+  $('dayList').innerHTML = '';
+  if (!list || !list.length) { $('dayList').textContent = 'No medicine on this day.'; return; }
+  list.forEach(x => $('dayList').appendChild(itemRow(x, x.taken ? ' · taken' : '')));
 }
+
+// One dose row: dot, time, name, box, Mark taken (if due) and Delete.
+function itemRow(x, note) {
+  const r = document.createElement('div');
+  r.className = 'item' + (x.taken ? ' taken' : '') + (x.due ? ' due' : '');
+  r.innerHTML = '<i class="dot b' + x.box + '"></i><span class="t">' + x.time + '</span><span class="n">' + esc(x.name) +
+    '</span><span class="empty">Box ' + x.box + note + '</span>';
+  if (x.due) {
+    const t = document.createElement('button'); t.className = 'ghost'; t.textContent = 'Mark taken';
+    t.onclick = async () => { await fetch('/api/doses/' + x.id + '/taken', {method:'POST'}); refresh(); };
+    r.appendChild(t);
+  }
+  const del = document.createElement('button'); del.className = 'del'; del.textContent = 'Delete';
+  del.setAttribute('aria-label', 'Delete ' + x.name + ' from the schedule');
+  del.onclick = async () => {
+    if (!confirm('Delete ' + x.name + ' (box ' + x.box + ') from the schedule? This removes it on all days.')) return;
+    await fetch('/api/doses/' + x.id, {method:'DELETE'}); refresh();
+  };
+  r.appendChild(del);
+  return r;
+}
+
+async function loadDue() {
+  const r = await fetch('/api/doses');
+  if (r.status === 401) { location = '/login'; return; }
+  const due = (await r.json()).filter(d => d.due);
+  $('dueCard').hidden = !due.length;
+  $('dueList').innerHTML = '';
+  due.forEach(d => $('dueList').appendChild(itemRow(d, '')));
+}
+function refresh() { loadDue(); loadMonth(); }
 
 $('prev').onclick = () => { if (--month < 0) { month = 11; year--; } loadMonth(); };
 $('next').onclick = () => { if (++month > 11) { month = 0; year++; } loadMonth(); };
@@ -201,7 +240,8 @@ $('name').addEventListener('input', async () => {
 });
 
 $('out').onclick = async () => { await fetch('/logout', {method:'POST'}); location = '/login'; };
-loadMonth();
+refresh();
+setInterval(loadDue, 5000);   // a dose becoming due shows up without reloading
 </script>
 <script src="/static/medicines-db.js"></script>
 </body>
