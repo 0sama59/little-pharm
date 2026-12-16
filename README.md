@@ -31,8 +31,12 @@ LED_PINS at the top of app.py = BCM GPIO pin per box: box 1 = GPIO 17, box 2 = G
 
 ## Robot code on the same Pi
 GET  http://localhost:5000/api/due               -> due doses, earliest first
-POST http://localhost:5000/api/doses/<id>/taken  -> mark delivered
+POST http://localhost:5000/api/doses/<id>/taken  -> mark delivered (204 = done, 404 = no such dose)
 Both need header  X-Robot-Key: <ROBOT_KEY from app.py>  (change it).
 
 ## Timezone
 sudo raspi-config -> Localisation Options -> Timezone (the Pi clock decides when a dose is due).
+
+## Tests
+    python3 -m unittest discover -s tests -v
+Uses a throwaway data file and a fake clock (never touches doses.json or the LEDs). Run before every release.
