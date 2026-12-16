@@ -10,7 +10,7 @@ Mobile-robot project for the Purpose Challenge Bootcamp (Smart City, Innovation 
 
 ## Current code
 
-The Flask app is at the repo root (`app.py`, `static/index.html`, `static/login.html`, `pharmacist.service`, `README.md`). It runs on the Pi with no internet needed.
+The Flask app is at the repo root (`app.py`, `static/dashboard.html` (home: due now, Mark taken, calendar, schedule form), `static/medicines.html` + `static/medicines.json`, `static/login.html`, `pharmacist.service`, `README.md`). It runs on the Pi with no internet needed.
 
 LED pins (BCM): box 1 = GPIO 17, box 2 = GPIO 22, box 3 = GPIO 27. Placeholder still to replace in `app.py`: `ROBOT_KEY`. Do not commit real passwords or keys; move credentials to environment variables or an untracked config file.
 

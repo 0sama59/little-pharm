@@ -1,8 +1,8 @@
 # Little Pharmacist: runs on the Raspberry Pi
 
 Pages (tabs at the top right):
-- Boxes (/): doses per box, Mark taken.
-- Dashboard (/dashboard): month calendar, colored days = medicine scheduled (dot color = box).
+- Dashboard (/dashboard, the home page): "Due now" list with Mark taken (turns the box LED off),
+  month calendar, colored days = medicine scheduled (dot color = box), click a day for its list.
   Schedule a medicine with a repeat: every day, every N weeks on chosen weekdays, every N days, or once.
 - Medicines (/medicines): medicines by category and what they are used for. The list is in
   static/medicines.json on the Pi: edit that file to add or change medicines.
