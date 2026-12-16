@@ -192,18 +192,12 @@ $('f').addEventListener('submit', async e => {
   loadMonth();
 });
 
-// Medicine name suggestions from the medicines database (needs internet; skipped if offline).
-let sugTimer;
-$('name').addEventListener('input', () => {
-  clearTimeout(sugTimer);
-  const q = $('name').value.trim();
-  if (q.length < 2) return;
-  sugTimer = setTimeout(async () => {
-    try {
-      const rows = await window.searchMedicines(q, 8);
-      $('meds').innerHTML = rows.map(r => '<option value="' + esc(r.generic_name) + '">').join('');
-    } catch (_) {}
-  }, 250);
+// Medicine name suggestions from the local medicines list (static/medicines.json).
+$('name').addEventListener('input', async () => {
+  try {
+    const rows = await window.searchMedicines($('name').value, 8);
+    $('meds').innerHTML = rows.map(r => '<option value="' + esc(r.name) + '">').join('');
+  } catch (_) {}
 });
 
 $('out').onclick = async () => { await fetch('/logout', {method:'POST'}); location = '/login'; };

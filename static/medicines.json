@@ -1,0 +1,65 @@
+[
+  {"category": "Pain Relievers and Fever Reducers", "name": "Paracetamol", "used_for": "Mild to moderate pain (headache, toothache, body aches) and fever."},
+  {"category": "Pain Relievers and Fever Reducers", "name": "Ibuprofen", "used_for": "Pain, fever and inflammation, e.g. headache, toothache, period pain, joint and muscle pain."},
+  {"category": "Pain Relievers and Fever Reducers", "name": "Diclofenac", "used_for": "Pain and inflammation, e.g. arthritis, back pain, sprains and strains."},
+  {"category": "Pain Relievers and Fever Reducers", "name": "Naproxen", "used_for": "Pain and inflammation, e.g. arthritis, period pain, muscle and joint pain."},
+  {"category": "Pain Relievers and Fever Reducers", "name": "Aspirin", "used_for": "Pain and fever. In low doses, helps prevent blood clots (heart attack and stroke)."},
+  {"category": "Pain Relievers and Fever Reducers", "name": "Tramadol", "used_for": "Moderate to severe pain (opioid painkiller)."},
+
+  {"category": "Antibiotics", "name": "Amoxicillin", "used_for": "Bacterial infections, e.g. ear, throat, chest and urinary infections."},
+  {"category": "Antibiotics", "name": "Amoxicillin + Clavulanic Acid", "used_for": "Bacterial infections that amoxicillin alone may not treat, e.g. sinus, chest, skin and urinary infections."},
+  {"category": "Antibiotics", "name": "Azithromycin", "used_for": "Bacterial infections, e.g. chest, throat, ear and skin infections, and some sexually transmitted infections."},
+  {"category": "Antibiotics", "name": "Cefixime", "used_for": "Bacterial infections, e.g. urinary, ear, throat and chest infections, and typhoid."},
+  {"category": "Antibiotics", "name": "Ceftriaxone", "used_for": "Serious bacterial infections (given by injection), e.g. pneumonia, meningitis, gonorrhea."},
+  {"category": "Antibiotics", "name": "Ciprofloxacin", "used_for": "Bacterial infections, e.g. urinary, gut, bone and joint infections."},
+  {"category": "Antibiotics", "name": "Metronidazole", "used_for": "Infections caused by certain bacteria and parasites, e.g. dental, gut and vaginal infections."},
+  {"category": "Antibiotics", "name": "Doxycycline", "used_for": "Bacterial infections, e.g. chest infections and acne. Also used to prevent malaria."},
+  {"category": "Antibiotics", "name": "Clarithromycin", "used_for": "Bacterial infections, e.g. chest, throat and skin infections. Part of H. pylori (stomach ulcer) treatment."},
+  {"category": "Antibiotics", "name": "Levofloxacin", "used_for": "Bacterial infections, e.g. pneumonia, sinus, urinary and prostate infections."},
+
+  {"category": "Stomach Medicines", "name": "Omeprazole", "used_for": "Lowers stomach acid: heartburn, acid reflux (GERD) and stomach ulcers."},
+  {"category": "Stomach Medicines", "name": "Pantoprazole", "used_for": "Lowers stomach acid: heartburn, acid reflux (GERD) and stomach ulcers."},
+  {"category": "Stomach Medicines", "name": "Esomeprazole", "used_for": "Lowers stomach acid: heartburn, acid reflux (GERD) and stomach ulcers."},
+  {"category": "Stomach Medicines", "name": "Famotidine", "used_for": "Lowers stomach acid: heartburn, indigestion and stomach ulcers."},
+  {"category": "Stomach Medicines", "name": "Ondansetron", "used_for": "Prevents nausea and vomiting, e.g. after surgery or chemotherapy."},
+
+  {"category": "Blood Pressure and Heart", "name": "Amlodipine", "used_for": "High blood pressure and angina (chest pain)."},
+  {"category": "Blood Pressure and Heart", "name": "Losartan", "used_for": "High blood pressure. Also protects the kidneys in diabetes."},
+  {"category": "Blood Pressure and Heart", "name": "Valsartan", "used_for": "High blood pressure and heart failure."},
+  {"category": "Blood Pressure and Heart", "name": "Bisoprolol", "used_for": "High blood pressure, heart failure and angina. Slows the heart rate."},
+  {"category": "Blood Pressure and Heart", "name": "Enalapril", "used_for": "High blood pressure and heart failure."},
+  {"category": "Blood Pressure and Heart", "name": "Atenolol", "used_for": "High blood pressure, angina and irregular heartbeat."},
+  {"category": "Blood Pressure and Heart", "name": "Spironolactone", "used_for": "Water tablet: heart failure, fluid build-up (swelling) and high blood pressure."},
+  {"category": "Blood Pressure and Heart", "name": "Warfarin", "used_for": "Blood thinner: prevents and treats blood clots, e.g. in atrial fibrillation or deep vein thrombosis."},
+
+  {"category": "Cholesterol", "name": "Atorvastatin", "used_for": "Lowers cholesterol and reduces the risk of heart attack and stroke."},
+  {"category": "Cholesterol", "name": "Rosuvastatin", "used_for": "Lowers cholesterol and reduces the risk of heart attack and stroke."},
+
+  {"category": "Diabetes and Thyroid", "name": "Metformin", "used_for": "Type 2 diabetes: lowers blood sugar."},
+  {"category": "Diabetes and Thyroid", "name": "Insulin Glargine", "used_for": "Long-acting insulin for type 1 and type 2 diabetes."},
+  {"category": "Diabetes and Thyroid", "name": "Levothyroxine", "used_for": "Underactive thyroid (hypothyroidism)."},
+
+  {"category": "Allergy and Breathing", "name": "Cetirizine", "used_for": "Allergies: hay fever, runny nose, itchy eyes and skin, hives."},
+  {"category": "Allergy and Breathing", "name": "Loratadine", "used_for": "Allergies: hay fever, runny nose, itchy eyes and skin, hives (non-drowsy)."},
+  {"category": "Allergy and Breathing", "name": "Salbutamol", "used_for": "Reliever inhaler: quickly opens the airways in asthma and COPD."},
+  {"category": "Allergy and Breathing", "name": "Budesonide", "used_for": "Steroid inhaler that prevents asthma attacks. Also used as a nasal spray for allergies."},
+  {"category": "Allergy and Breathing", "name": "Montelukast", "used_for": "Prevents asthma symptoms. Also used for allergic rhinitis (hay fever)."},
+  {"category": "Allergy and Breathing", "name": "Prednisolone", "used_for": "Steroid that reduces inflammation, e.g. asthma attacks, severe allergies, arthritis."},
+  {"category": "Allergy and Breathing", "name": "Fexofenadine", "used_for": "Allergies: hay fever and hives (non-drowsy)."},
+  {"category": "Allergy and Breathing", "name": "Desloratadine", "used_for": "Allergies: hay fever and hives."},
+
+  {"category": "Nerves and Mental Health", "name": "Sertraline", "used_for": "Depression, anxiety, panic disorder and OCD."},
+  {"category": "Nerves and Mental Health", "name": "Escitalopram", "used_for": "Depression and anxiety."},
+  {"category": "Nerves and Mental Health", "name": "Pregabalin", "used_for": "Nerve pain, epilepsy (seizures) and generalized anxiety."},
+
+  {"category": "Fungal and Skin Infections", "name": "Fluconazole", "used_for": "Fungal infections, e.g. vaginal thrush and oral thrush."},
+  {"category": "Fungal and Skin Infections", "name": "Clotrimazole", "used_for": "Fungal skin infections, e.g. athlete's foot, ringworm and thrush (cream)."},
+  {"category": "Fungal and Skin Infections", "name": "Mupirocin", "used_for": "Bacterial skin infections, e.g. impetigo (ointment)."},
+  {"category": "Fungal and Skin Infections", "name": "Ketoconazole", "used_for": "Fungal skin and scalp infections, and dandruff (cream or shampoo)."},
+  {"category": "Fungal and Skin Infections", "name": "Acyclovir", "used_for": "Virus infections: cold sores, genital herpes, shingles and chickenpox."},
+
+  {"category": "Vitamins and Minerals", "name": "Cholecalciferol (Vitamin D3)", "used_for": "Vitamin D deficiency. Helps keep bones healthy."},
+  {"category": "Vitamins and Minerals", "name": "Ferrous Sulfate", "used_for": "Iron deficiency and iron-deficiency anemia."},
+  {"category": "Vitamins and Minerals", "name": "Folic Acid", "used_for": "Folate deficiency anemia. Taken in pregnancy to help prevent birth defects."},
+  {"category": "Vitamins and Minerals", "name": "Cyanocobalamin (Vitamin B12)", "used_for": "Vitamin B12 deficiency and pernicious anemia."}
+]
