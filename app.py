@@ -5,6 +5,7 @@ Run:  python3 app.py   ->  http://<pi-ip>:5000
 """
 import hmac
 import json
+import os
 import re
 import secrets
 import threading
@@ -15,7 +16,8 @@ from pathlib import Path
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
 
-DATA = Path(__file__).with_name("doses.json")
+# Where doses are saved. PHARM_DATA lets the tests use a throwaway file.
+DATA = Path(os.environ.get("PHARM_DATA") or Path(__file__).with_name("doses.json"))
 
 # EDIT THIS: BCM GPIO pin of the LED for each box. Set to None if the LEDs are not on the Pi.
 LED_PINS = {1: 17, 2: 22}
@@ -89,7 +91,21 @@ def load():
 
 
 def save(doses):
-    DATA.write_text(json.dumps(doses, indent=2))
+    # Write to a temp file, then swap it in: if the Pi loses power mid-write,
+    # doses.json is never left half-written.
+    tmp = DATA.with_suffix(".tmp")
+    with open(tmp, "w") as f:
+        f.write(json.dumps(doses, indent=2))
+        f.flush()
+        os.fsync(f.fileno())
+    for attempt in range(5):
+        try:
+            os.replace(tmp, DATA)
+            return
+        except PermissionError:  # Windows only: file briefly open elsewhere
+            if attempt == 4:
+                raise
+            time.sleep(0.05)
 
 
 # Remove doses saved in a box the robot no longer has (box 3 was removed).
@@ -132,8 +148,16 @@ def occurs_on(d, day):
     if kind == "days":
         return (day - start).days % every == 0
     if kind == "weeks":
-        week0 = start - timedelta(days=start.weekday())  # Monday of the start week
-        return day.weekday() in r.get("days", []) and ((day - week0).days // 7) % every == 0
+        days = r.get("days", [])
+        if day.weekday() not in days:
+            return False
+        # Count weeks from the week of the FIRST scheduled day on/after start, so
+        # "every 2 weeks on Monday" starting on a Sunday begins the very next day.
+        first = start
+        while first.weekday() not in days:
+            first += timedelta(days=1)
+        week0 = first - timedelta(days=first.weekday())  # Monday of that week
+        return ((day - week0).days // 7) % every == 0
     return False
 
 
@@ -285,12 +309,15 @@ def delete_dose(dose_id):
 def taken(dose_id):
     with lock:
         doses = load()
-        for d in doses:
-            # Record which scheduled day was taken, so a dose missed yesterday and taken
-            # after midnight still comes due again tonight.
-            if d["id"] == dose_id and last_slot(d):
-                d["last_taken"] = last_slot(d)
-        save(doses)
+        d = next((x for x in doses if x["id"] == dose_id), None)
+        if d is None:
+            return jsonify(error="No such dose."), 404
+        # Record which scheduled day was taken, so a dose missed yesterday and taken
+        # after midnight still comes due again tonight.
+        slot = last_slot(d)
+        if slot:
+            d["last_taken"] = slot
+            save(doses)
     return "", 204
 
 
@@ -313,6 +340,8 @@ def calendar():
     nxt = (first + timedelta(days=32)).replace(day=1)
     with lock:
         doses = sorted(load(), key=lambda d: d["time"])
+    # The day each dose is due on (if it is due), worked out once per dose, not once per day.
+    due_on = {d["id"]: last_slot(d) for d in doses if is_due(d)}
     out = {}
     day = first
     while day < nxt:
@@ -321,7 +350,7 @@ def calendar():
                 out.setdefault(day.isoformat(), []).append({
                     "id": d["id"], "name": d["name"], "time": d["time"], "box": d["box"],
                     "taken": d.get("last_taken") == day.isoformat(),
-                    "due": is_due(d) and last_slot(d) == day.isoformat()})
+                    "due": due_on.get(d["id"]) == day.isoformat()})
         day += timedelta(days=1)
     return jsonify(out)
 

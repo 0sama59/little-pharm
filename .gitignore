@@ -1,5 +1,6 @@
 # Runtime data and secrets created by app.py
 doses.json
+doses.tmp
 .secret_key
 
 # Python

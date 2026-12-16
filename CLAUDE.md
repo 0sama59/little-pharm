@@ -31,3 +31,4 @@ LED pins (BCM): box 1 = GPIO 17, box 2 = GPIO 22 (2 boxes; doses in any other bo
 - Keep answers concise and direct. Ask when unsure instead of assuming.
 - Prefer free or low-cost tools.
 - Say clearly what was tested and what was not (no real Pi, LEDs, or robot tested yet).
+- Run `python -m unittest discover -s tests` before merging; add a test for every bug fixed.
