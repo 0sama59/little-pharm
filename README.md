@@ -4,10 +4,10 @@ Pages (tabs at the top right):
 - Boxes (/): doses per box, Mark taken.
 - Dashboard (/dashboard): month calendar, colored days = medicine scheduled (dot color = box).
   Schedule a medicine with a repeat: every day, every N weeks on chosen weekdays, every N days, or once.
-- Medicines (/medicines): search medicines and what they are used for. Data is in Supabase
-  (table `medicines`, imported from openFDA drug labels). Needs internet on the device viewing the page.
+- Medicines (/medicines): medicines by category and what they are used for. The list is in
+  static/medicines.json on the Pi: edit that file to add or change medicines.
 
-Everything except the Medicines tab works with no internet.
+Everything works with no internet.
 
 ## Setup
     sudo apt update
