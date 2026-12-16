@@ -1,5 +1,5 @@
 """Clever Little Pharmacist: schedule site, runs on the Raspberry Pi.
-Specialist enters: medicine name + time + box number (1-3).
+Specialist enters: medicine name + time + box number (1-2).
 When a dose is due, the box LED turns on and the robot can read it from /api/due.
 Run:  python3 app.py   ->  http://<pi-ip>:5000
 """
@@ -18,7 +18,8 @@ from flask import Flask, jsonify, redirect, request, send_from_directory, sessio
 DATA = Path(__file__).with_name("doses.json")
 
 # EDIT THIS: BCM GPIO pin of the LED for each box. Set to None if the LEDs are not on the Pi.
-LED_PINS = {1: 17, 2: 22, 3: 27}
+LED_PINS = {1: 17, 2: 22}
+BOXES = tuple(LED_PINS)  # the robot has 2 boxes
 
 # Login. EDIT THIS: credentials and the key the robot sends in the X-Robot-Key header.
 USERNAME = "admin"
@@ -89,6 +90,17 @@ def load():
 
 def save(doses):
     DATA.write_text(json.dumps(doses, indent=2))
+
+
+# Remove doses saved in a box the robot no longer has (box 3 was removed).
+try:
+    _all = load()
+    _kept = [d for d in _all if d.get("box") in BOXES]
+    if len(_kept) != len(_all):
+        save(_kept)
+        print(f"Removed {len(_all) - len(_kept)} dose(s) from boxes other than {BOXES}")
+except Exception as e:
+    print("Could not check doses.json for old boxes:", e)
 
 
 def today():
@@ -242,8 +254,8 @@ def add_dose():
         return jsonify(error="Enter a medicine name."), 400
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t):
         return jsonify(error="Time must look like 08:30."), 400
-    if box not in (1, 2, 3):
-        return jsonify(error="Box must be 1, 2 or 3."), 400
+    if box not in BOXES:
+        return jsonify(error="Box must be 1 or 2."), 400
     repeat, err = parse_repeat(body.get("repeat"))
     if err:
         return jsonify(error=err), 400
