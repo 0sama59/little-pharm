@@ -8,6 +8,8 @@ Pages (tabs at the top right):
   static/medicines.json on the Pi: edit that file to add or change medicines.
 - Alerts (/alerts): caregiver gets a Telegram message if a dose is not marked taken within
   N minutes (default 30). One message per missed dose. Setup steps are on the page.
+  "Remember on this device" also keeps the token + chat ID in that browser, so a new or
+  reset Pi is filled in for you ("Forget on this device" removes them).
 
 Everything works with no internet, except the Telegram alerts (they retry every 30 s until sent).
 

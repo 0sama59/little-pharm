@@ -81,9 +81,14 @@
         <input id="minutes" type="number" min="1" max="1440" value="30">
       </div>
       <label class="switch"><input type="checkbox" id="enabled"> Alerts on</label>
+      <div>
+        <label class="switch"><input type="checkbox" id="remember"> Remember the token and chat ID on this device</label>
+        <p class="hint" id="rememberHint">Saved in this browser too, so a new or reset Pi is filled in for you. Only tick this on your own phone or laptop.</p>
+      </div>
       <div class="actions">
         <button type="submit" id="save">Save</button>
         <button type="button" class="ghost" id="test">Send test message</button>
+        <button type="button" class="ghost" id="forget" hidden>Forget on this device</button>
       </div>
       <p id="msg" role="status"></p>
     </form>
@@ -103,11 +108,36 @@ async function api(url, opts) {
 async function errorOf(r) { const b = await r.json().catch(() => ({})); return b.error || ('Error ' + r.status); }
 const post = (url, body) => api(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
 
+// "Remember on this device": token + chat ID kept in this browser (localStorage).
+const LOCAL_KEY = 'littlePharmacist.alerts';
+function readLocal() {
+  try { return JSON.parse(localStorage.getItem(LOCAL_KEY)) || null; } catch (_) { return null; }
+}
+function writeLocal(v) {
+  try {
+    if (v) localStorage.setItem(LOCAL_KEY, JSON.stringify(v)); else localStorage.removeItem(LOCAL_KEY);
+    return true;
+  } catch (_) { return false; }   // private mode / storage blocked
+}
+function syncRemember() {
+  const local = readLocal();
+  $('forget').hidden = !local;
+  $('remember').checked = !!local;
+}
+
 function show(s) {
   $('chat').value = s.chat_id; $('minutes').value = s.minutes; $('enabled').checked = s.enabled;
   $('token').value = '';
   $('token').placeholder = s.token_set ? 'Saved (ends in ' + s.token_hint + '). Leave empty to keep it.' : '123456789:AAE...';
   $('tokenHint').textContent = s.token_set ? 'A token is saved. Type a new one only to replace it.' : 'Kept only on the Pi, never shown again after saving.';
+  // Pi has nothing yet but this device remembers it: fill it in (user still clicks Save).
+  const local = readLocal();
+  if (local && !s.token_set && local.token) {
+    $('token').value = local.token;
+    $('tokenHint').textContent = 'Filled in from this device. Click Save to use it on this Pi.';
+  }
+  if (local && !s.chat_id && local.chat_id) $('chat').value = local.chat_id;
+  syncRemember();
   $('status').textContent = s.enabled ? 'On' : 'Off';
   $('status').className = 'status ' + (s.enabled ? 'on' : 'off');
 }
@@ -142,13 +172,30 @@ $('test').onclick = () => busy($('test'), async () => {
 });
 
 $('f').addEventListener('submit', e => { e.preventDefault(); busy($('save'), async () => {
-  const r = await post('/api/settings', {token: $('token').value, chat_id: $('chat').value,
+  const typed = $('token').value.trim(), chat = $('chat').value.trim(), remember = $('remember').checked;
+  const r = await post('/api/settings', {token: typed, chat_id: chat,
     minutes: Number($('minutes').value), enabled: $('enabled').checked});
   if (!r) return;
   if (!r.ok) { say(await errorOf(r)); return; }
-  show(await r.json());
-  say($('enabled').checked ? 'Saved. Alerts are on.' : 'Saved. Alerts are off.', true);
+  // Only remember values the Pi accepted.
+  let note = '';
+  if (remember) {
+    const token = typed || (readLocal() || {}).token || '';   // the Pi never sends the token back
+    if (!writeLocal({token, chat_id: chat})) note = ' This browser blocks saving, so it was not remembered here.';
+    else if (!token) note = ' To remember the token here too, type it once more and Save.';
+    else note = ' Also remembered on this device.';
+  } else {
+    writeLocal(null);
+  }
+  const s = await r.json();
+  show(s);
+  say((s.enabled ? 'Saved. Alerts are on.' : 'Saved. Alerts are off.') + note, true);
 }); });
+
+$('forget').onclick = () => {
+  writeLocal(null); syncRemember();
+  say('Forgotten on this device. The Pi still has its own copy.', true);
+};
 
 $('out').onclick = async () => { await fetch('/logout', {method:'POST'}); location = '/login'; };
 (async () => { const r = await api('/api/settings'); if (r && r.ok) show(await r.json()); })();
