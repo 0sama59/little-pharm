@@ -87,7 +87,7 @@
 <body>
 <div class="wrap">
   <header class="top"><h1>Little Pharmacist</h1>
-    <nav><a href="/dashboard" aria-current="page">Dashboard</a><a href="/medicines">Medicines</a><button class="ghost" id="out">Log out</button></nav></header>
+    <nav><a href="/dashboard" aria-current="page">Dashboard</a><a href="/medicines">Medicines</a><a href="/alerts">Alerts</a><button class="ghost" id="out">Log out</button></nav></header>
 
   <p class="net" id="net" role="alert" hidden>Can't reach the Pi right now. Retrying…</p>
 
@@ -238,7 +238,7 @@ async function loadDue() {
   const due = (await r.json()).filter(d => d.due);
   $('dueCard').hidden = !due.length;
   $('dueList').innerHTML = '';
-  due.forEach(d => $('dueList').appendChild(itemRow(d, '')));
+  due.forEach(d => $('dueList').appendChild(itemRow(d, d.caregiver_alerted ? ' · caregiver alerted' : '')));
 }
 function refresh() { loadDue(); loadMonth(); }
 

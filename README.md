@@ -6,8 +6,10 @@ Pages (tabs at the top right):
   Schedule a medicine with a repeat: every day, every N weeks on chosen weekdays, every N days, or once.
 - Medicines (/medicines): medicines by category and what they are used for. The list is in
   static/medicines.json on the Pi: edit that file to add or change medicines.
+- Alerts (/alerts): caregiver gets a Telegram message if a dose is not marked taken within
+  N minutes (default 30). One message per missed dose. Setup steps are on the page.
 
-Everything works with no internet.
+Everything works with no internet, except the Telegram alerts (they retry every 30 s until sent).
 
 ## Setup
     sudo apt update
@@ -25,6 +27,7 @@ See the comments inside pharmacist.service.
 
 ## Data
 Medicines are saved in doses.json next to app.py (on the Pi's SD card). Delete the file to reset.
+Alert settings (incl. the Telegram bot token) are in settings.json next to app.py. It is not in git: keep it that way.
 
 ## LEDs
 LED_PINS at the top of app.py = BCM GPIO pin per box: box 1 = GPIO 17, box 2 = GPIO 22 (2 boxes; doses in any other box are removed when the app starts).

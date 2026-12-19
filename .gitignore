@@ -2,6 +2,8 @@
 doses.json
 doses.tmp
 .secret_key
+settings.json
+settings.tmp
 
 # Python
 __pycache__/

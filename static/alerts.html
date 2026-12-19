@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alerts · Little Pharmacist</title>
+<style>
+  :root { color-scheme:dark; --bg:#0f1715; --card:#17221f; --field:#0f1715; --ink:#e3eeeb; --muted:#93aaa4; --teal:#3fb39c; --btn:#14806d; --line:#2a3a36; --due:#ff7a5c; --ok:#5fd39a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
+  .wrap { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { margin:0; font-size:1.6rem; }
+  h2 { font-size:1.1rem; margin:0 0 6px; }
+  .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:24px; }
+  nav { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+  nav a { color:var(--muted); text-decoration:none; padding:8px 12px; border-radius:6px; }
+  nav a:hover { color:var(--ink); background:var(--card); }
+  nav a[aria-current] { color:var(--ink); background:var(--card); border:1px solid var(--line); }
+  button { padding:10px 16px; border:0; border-radius:6px; background:var(--btn); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--teal); border:1px solid var(--teal); }
+  button:disabled { opacity:.5; cursor:default; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-size:.9rem; margin-bottom:4px; }
+  input, select { width:100%; padding:10px; border:1px solid var(--line); border-radius:6px; font:inherit; background:var(--field); color:var(--ink); }
+  :focus-visible { outline:2px solid var(--teal); outline-offset:2px; }
+  .sub, .hint { color:var(--muted); }
+  .hint { font-size:.85rem; margin:4px 0 0; }
+  ol { margin:8px 0 0; padding-left:20px; color:var(--muted); }
+  ol li { margin:4px 0; }
+  ol b, code { color:var(--ink); }
+  form { display:grid; gap:14px; }
+  .row { display:flex; gap:8px; align-items:flex-end; }
+  .row > div { flex:1; }
+  .switch { display:flex; align-items:center; gap:10px; cursor:pointer; }
+  .switch input { width:20px; height:20px; accent-color:var(--teal); }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; }
+  #msg { min-height:1.5em; margin:0; }
+  #msg.err { color:var(--due); } #msg.ok { color:var(--ok); }
+  .status { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.85rem; font-weight:600; }
+  .status.on { background:#173d2c; color:var(--ok); } .status.off { background:#2a2a2a; color:var(--muted); }
+  #chats { display:grid; gap:6px; margin-top:6px; }
+  #chats button { text-align:left; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><h1>Little Pharmacist</h1>
+    <nav><a href="/dashboard">Dashboard</a><a href="/medicines">Medicines</a><a href="/alerts" aria-current="page">Alerts</a><button class="ghost" id="out">Log out</button></nav></header>
+
+  <section class="card">
+    <h2>Caregiver alerts <span class="status off" id="status">Off</span></h2>
+    <p class="sub" style="margin:0">If a medicine is not marked taken in time, the caregiver gets a Telegram message. Free. Needs internet on the Pi.</p>
+  </section>
+
+  <section class="card">
+    <h2>Set up once (about 3 minutes)</h2>
+    <ol>
+      <li>In Telegram, open <b>@BotFather</b>, send <code>/newbot</code>, pick a name. It replies with a <b>token</b>: paste it below.</li>
+      <li>Open your new bot in Telegram and press <b>Start</b> (from the caregiver's phone).</li>
+      <li>Click <b>Find my chat ID</b>, then <b>Send test message</b>.</li>
+      <li>Turn alerts on and <b>Save</b>.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <form id="f">
+      <div>
+        <label for="token">Bot token</label>
+        <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AAE...">
+        <p class="hint" id="tokenHint"></p>
+      </div>
+      <div>
+        <div class="row">
+          <div><label for="chat">Caregiver chat ID</label><input id="chat" inputmode="numeric" autocomplete="off" placeholder="e.g. 123456789"></div>
+          <button type="button" class="ghost" id="find">Find my chat ID</button>
+        </div>
+        <div id="chats"></div>
+      </div>
+      <div>
+        <label for="minutes">Alert if not taken after (minutes)</label>
+        <input id="minutes" type="number" min="1" max="1440" value="30">
+      </div>
+      <label class="switch"><input type="checkbox" id="enabled"> Alerts on</label>
+      <div class="actions">
+        <button type="submit" id="save">Save</button>
+        <button type="button" class="ghost" id="test">Send test message</button>
+      </div>
+      <p id="msg" role="status"></p>
+    </form>
+  </section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+function say(text, ok) { $('msg').textContent = text; $('msg').className = ok ? 'ok' : 'err'; }
+
+async function api(url, opts) {
+  try {
+    const r = await fetch(url, opts);
+    if (r.status === 401) { location = '/login'; return null; }
+    return r;
+  } catch (_) { say("Can't reach the Pi right now."); return null; }
+}
+async function errorOf(r) { const b = await r.json().catch(() => ({})); return b.error || ('Error ' + r.status); }
+const post = (url, body) => api(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+
+function show(s) {
+  $('chat').value = s.chat_id; $('minutes').value = s.minutes; $('enabled').checked = s.enabled;
+  $('token').value = '';
+  $('token').placeholder = s.token_set ? 'Saved (ends in ' + s.token_hint + '). Leave empty to keep it.' : '123456789:AAE...';
+  $('tokenHint').textContent = s.token_set ? 'A token is saved. Type a new one only to replace it.' : 'Kept only on the Pi, never shown again after saving.';
+  $('status').textContent = s.enabled ? 'On' : 'Off';
+  $('status').className = 'status ' + (s.enabled ? 'on' : 'off');
+}
+
+async function busy(btn, fn) {
+  btn.disabled = true;
+  try { await fn(); } finally { btn.disabled = false; }
+}
+
+$('find').onclick = () => busy($('find'), async () => {
+  say(''); $('chats').innerHTML = '';
+  const r = await post('/api/settings/find-chat', {token: $('token').value});
+  if (!r) return;
+  if (!r.ok) { say(await errorOf(r)); return; }
+  const chats = await r.json();
+  if (chats.length === 1) { $('chat').value = chats[0].id; say('Found: ' + (chats[0].name || chats[0].id) + '. Now send a test message.', true); return; }
+  say('Pick the caregiver:', true);
+  chats.forEach(c => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost';
+    b.textContent = (c.name || 'Chat') + ' (' + c.id + ')';
+    b.onclick = () => { $('chat').value = c.id; $('chats').innerHTML = ''; say('Selected. Now send a test message.', true); };
+    $('chats').appendChild(b);
+  });
+});
+
+$('test').onclick = () => busy($('test'), async () => {
+  say('Sending…', true);
+  const r = await post('/api/settings/test', {token: $('token').value, chat_id: $('chat').value});
+  if (!r) return;
+  if (!r.ok) { say(await errorOf(r)); return; }
+  say('Sent. Check Telegram on the caregiver\'s phone.', true);
+});
+
+$('f').addEventListener('submit', e => { e.preventDefault(); busy($('save'), async () => {
+  const r = await post('/api/settings', {token: $('token').value, chat_id: $('chat').value,
+    minutes: Number($('minutes').value), enabled: $('enabled').checked});
+  if (!r) return;
+  if (!r.ok) { say(await errorOf(r)); return; }
+  show(await r.json());
+  say($('enabled').checked ? 'Saved. Alerts are on.' : 'Saved. Alerts are off.', true);
+}); });
+
+$('out').onclick = async () => { await fetch('/logout', {method:'POST'}); location = '/login'; };
+(async () => { const r = await api('/api/settings'); if (r && r.ok) show(await r.json()); })();
+</script>
+</body>
+</html>
