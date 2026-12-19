@@ -15,6 +15,8 @@ sys.modules["gpiozero"] = None  # no LEDs during tests
 
 TMP = Path(tempfile.mkdtemp())
 os.environ["PHARM_DATA"] = str(TMP / "doses.json")
+os.environ["PHARM_SETTINGS"] = str(TMP / "settings.json")
+os.environ["PHARM_NO_ALERT_LOOP"] = "1"  # tests call check_missed() themselves
 # A box-3 dose saved by an older version: must be removed when the app starts.
 (TMP / "doses.json").write_text(json.dumps([
     {"id": "old1", "name": "Keep", "time": "08:00", "box": 1, "last_taken": None, "created": "2026-12-01"},
@@ -186,8 +188,162 @@ class Api(unittest.TestCase):
 
     def test_pages(self):
         for p in ("/dashboard", "/medicines", "/static/medicines.json", "/static/medicines-db.js"):
-            self.assertEqual(self.c.get(p).status_code, 200, p)
+            with self.c.get(p) as r:
+                self.assertEqual(r.status_code, 200, p)
         self.assertEqual(self.c.get("/").headers["Location"], "/dashboard")
+
+
+TOKEN = "123456789:AAEabcdefghijklmnopqrstuvwxyz0123456"
+
+
+class Alerts(unittest.TestCase):
+    """Caregiver alerts. Telegram is replaced by a fake that records messages."""
+
+    def setUp(self):
+        self.sent, self.fail = [], False
+
+        def fake_telegram(token, method, payload=None):
+            if self.fail:
+                raise RuntimeError("No internet or Telegram unreachable (test)")
+            if method == "sendMessage":
+                self.sent.append(payload)
+                return {}
+            if method == "getUpdates":
+                return [{"message": {"chat": {"id": 555123, "first_name": "Mona"}}},
+                        {"message": {"chat": {"id": 555123, "first_name": "Mona"}}}]
+            raise AssertionError(method)
+
+        self._real = app.telegram
+        app.telegram = fake_telegram
+        with app.lock:
+            app.save([])
+        if app.SETTINGS.exists():
+            app.SETTINGS.unlink()
+        self.c = app.app.test_client()
+        self.c.post("/login", data={"username": app.USERNAME, "password": app.PASSWORD})
+        at(2026, 12, 13, 9, 0)
+
+    def tearDown(self):
+        app.telegram = self._real
+
+    def turn_on(self, minutes=30):
+        r = self.c.post("/api/settings", json={"token": TOKEN, "chat_id": "555123", "minutes": minutes, "enabled": True})
+        self.assertEqual(r.status_code, 200, r.get_json())
+
+    def add_dose(self, t="08:00"):
+        return self.c.post("/api/doses", json={"name": "Metformin", "time": t, "box": 2}).get_json()["id"]
+
+    def test_off_by_default_sends_nothing(self):
+        self.add_dose()
+        at(2026, 12, 13, 10, 0)
+        self.assertEqual(app.check_missed(), [])
+        self.assertEqual(self.sent, [])
+
+    def test_alert_after_limit_and_only_once(self):
+        self.turn_on(30)
+        dose_id = self.add_dose("08:00")
+        at(2026, 12, 13, 8, 29)
+        self.assertEqual(app.check_missed(), [])          # due 29 min: not yet
+        at(2026, 12, 13, 8, 30)
+        self.assertEqual(app.check_missed(), [dose_id])   # 30 min: alert
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(self.sent[0]["chat_id"], "555123")
+        self.assertIn("Metformin (box 2) was due at 08:00", self.sent[0]["text"])
+        at(2026, 12, 13, 11, 0)
+        self.assertEqual(app.check_missed(), [])          # never twice for the same dose
+        self.assertTrue(self.c.get("/api/doses").get_json()[0]["caregiver_alerted"])
+
+    def test_taken_in_time_means_no_alert(self):
+        self.turn_on(30)
+        dose_id = self.add_dose("08:00")
+        at(2026, 12, 13, 8, 10)
+        self.c.post(f"/api/doses/{dose_id}/taken")
+        at(2026, 12, 13, 12, 0)
+        self.assertEqual(app.check_missed(), [])
+
+    def test_alerts_again_next_day(self):
+        self.turn_on(30)
+        dose_id = self.add_dose("08:00")
+        at(2026, 12, 13, 9, 0)
+        app.check_missed()
+        self.c.post(f"/api/doses/{dose_id}/taken")
+        at(2026, 12, 14, 9, 0)                            # missed again the next day
+        self.assertEqual(app.check_missed(), [dose_id])
+        self.assertEqual(len(self.sent), 2)
+
+    def test_missed_yesterday_message_names_the_day(self):
+        self.turn_on(30)
+        self.add_dose("22:00")
+        at(2026, 12, 14, 7, 0)                            # dose from Sun 13 Dec night, still not taken
+        app.check_missed()
+        self.assertIn("22:00 on Sun 13 Dec", self.sent[0]["text"])
+
+    def test_no_internet_retries_later(self):
+        self.turn_on(30)
+        dose_id = self.add_dose("08:00")
+        self.fail = True
+        self.assertEqual(app.check_missed(), [])          # failed: not marked as alerted
+        self.fail = False
+        self.assertEqual(app.check_missed(), [dose_id])   # sent on the next try
+
+    def test_settings_never_return_the_token(self):
+        self.turn_on()
+        s = self.c.get("/api/settings").get_json()
+        self.assertNotIn(TOKEN, json.dumps(s))
+        self.assertEqual(s["token_hint"], TOKEN[-4:])
+        self.assertTrue(s["enabled"])
+
+    def test_settings_validation(self):
+        bad = lambda body: self.c.post("/api/settings", json=body).status_code
+        self.assertEqual(bad({"token": "nope"}), 400)
+        self.assertEqual(bad({"enabled": True}), 400)                       # no token/chat yet
+        self.assertEqual(bad({"token": TOKEN, "chat_id": "hello"}), 400)
+        self.assertEqual(bad({"token": TOKEN, "chat_id": "555123", "minutes": 0}), 400)
+        self.turn_on()
+        r = self.c.post("/api/settings", json={"token": "", "minutes": 45})  # blank token keeps the saved one
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(app.load_settings()["token"], TOKEN)
+        self.assertEqual(app.load_settings()["minutes"], 45)
+
+    def test_settings_need_login(self):
+        anon = app.app.test_client()
+        self.assertEqual(anon.get("/api/settings").status_code, 401)
+        self.assertEqual(anon.get("/api/settings", headers={"X-Robot-Key": app.ROBOT_KEY}).status_code, 401)
+        self.assertEqual(anon.get("/alerts").status_code, 302)
+
+    def test_find_chat_and_test_message(self):
+        r = self.c.post("/api/settings/find-chat", json={"token": TOKEN})
+        self.assertEqual(r.get_json(), [{"id": "555123", "name": "Mona"}])
+        self.assertEqual(self.c.post("/api/settings/test", json={"token": TOKEN, "chat_id": "555123"}).status_code, 204)
+        self.assertEqual(len(self.sent), 1)
+        self.fail = True
+        r = self.c.post("/api/settings/test", json={"token": TOKEN, "chat_id": "555123"})
+        self.assertEqual(r.status_code, 502)
+        self.assertIn("No internet", r.get_json()["error"])
+
+    def test_real_telegram_call_errors_are_readable(self):
+        import io
+        import urllib.error
+        real_urlopen = app.urllib.request.urlopen
+        try:
+            def no_internet(*a, **k):
+                raise urllib.error.URLError("Name or service not known")
+            app.urllib.request.urlopen = no_internet
+            with self.assertRaisesRegex(RuntimeError, "No internet"):
+                self._real(TOKEN, "sendMessage", {})
+
+            def bad_token(*a, **k):
+                raise urllib.error.HTTPError("u", 401, "Unauthorized", {},
+                                             io.BytesIO(b'{"ok":false,"description":"Unauthorized"}'))
+            app.urllib.request.urlopen = bad_token
+            with self.assertRaisesRegex(RuntimeError, "Unauthorized"):
+                self._real(TOKEN, "sendMessage", {})
+        finally:
+            app.urllib.request.urlopen = real_urlopen
+
+    def test_settings_file_is_not_committed(self):
+        ignored = (ROOT / ".gitignore").read_text().split()
+        self.assertIn("settings.json", ignored)
 
 
 class MedicinesList(unittest.TestCase):
