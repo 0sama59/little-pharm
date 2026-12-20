@@ -13,12 +13,21 @@ Pages (tabs at the top right):
 
 Everything works with no internet, except the Telegram alerts (they retry every 30 s until sent).
 
-## Setup
+## Setup (pick one)
+A) Virtual environment (recommended, uses requirements.txt):
+    cd pharmacist-site
+    python3 -m venv --system-site-packages .venv
+    . .venv/bin/activate
+    pip install -r requirements.txt
+`--system-site-packages` lets the LEDs use the Pi's own GPIO library. The .venv folder is not in git.
+
+B) System packages, no venv:
     sudo apt update
     sudo apt install -y python3-flask python3-gpiozero
 
 ## Run
     cd pharmacist-site
+    . .venv/bin/activate      # only if you used A
     python3 app.py
 Open http://localhost:5000 on the Pi, or http://<pi-ip>:5000 from a phone/laptop on the same Wi-Fi.
 Find the IP: hostname -I
