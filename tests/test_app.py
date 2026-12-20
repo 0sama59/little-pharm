@@ -346,6 +346,19 @@ class Alerts(unittest.TestCase):
         self.assertIn("settings.json", ignored)
 
 
+class Requirements(unittest.TestCase):
+    def test_every_outside_package_is_in_requirements(self):
+        import re as _re
+        reqs = {_re.split(r"[<>=!~\[; ]", line.strip())[0].lower()
+                for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.strip().startswith("#")}
+        src = (ROOT / "app.py").read_text(encoding="utf-8")
+        top = set(_re.findall(r"^\s*(?:from|import)\s+([A-Za-z_]\w*)", src, _re.M))
+        outside = top - set(sys.stdlib_module_names)
+        self.assertEqual(outside, {"flask", "gpiozero"}, "app.py imports changed: update requirements.txt")
+        self.assertLessEqual(outside, reqs)
+
+
 class MedicinesList(unittest.TestCase):
     def test_medicines_json(self):
         meds = json.loads((ROOT / "static" / "medicines.json").read_text(encoding="utf-8"))

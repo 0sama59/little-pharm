@@ -1,0 +1,15 @@
+# Little Pharmacist: Python packages for a virtual environment.
+#
+# On the Raspberry Pi (Raspberry Pi OS Bookworm), make the venv WITH system packages so
+# gpiozero can use the Pi's GPIO library (lgpio, installed with the OS):
+#     python3 -m venv --system-site-packages .venv
+#     . .venv/bin/activate
+#     pip install -r requirements.txt
+#
+# On a PC (for development and tests) a plain venv is fine; the LEDs are just skipped.
+
+# Website (needs 2.0+ for @app.get / @app.post)
+Flask>=2.2,<4
+
+# Box LEDs on the Pi's GPIO pins
+gpiozero>=2.0,<3
