@@ -6,7 +6,7 @@
 <title>Dashboard · Little Pharmacist</title>
 <style>
   :root { color-scheme:dark; --bg:#0f1715; --card:#17221f; --field:#0f1715; --ink:#e3eeeb; --muted:#93aaa4; --teal:#3fb39c; --btn:#14806d; --line:#2a3a36; --due:#ff7a5c;
-          --b1:#3fb39c; --b2:#e0a83e; }
+          --b1:#4ade80; --b2:#60a5fa; }   /* match the real boxes: box 1 green, box 2 blue */
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
   .wrap { max-width:960px; margin:0 auto; padding:24px 16px 48px; }
@@ -103,7 +103,7 @@
       <button class="ghost" id="next" aria-label="Next month">›</button>
     </div>
     <div class="grid" id="cal"></div>
-    <div class="legend"><span><i class="dot b1"></i>Box 1</span><span><i class="dot b2"></i>Box 2</span><span>Colored day = medicine scheduled</span></div>
+    <div class="legend"><span><i class="dot b1"></i>Box 1 (green)</span><span><i class="dot b2"></i>Box 2 (blue)</span><span>Colored day = medicine scheduled</span></div>
   </section>
 
   <div class="cols">
@@ -121,7 +121,7 @@
           <ul id="medList" role="listbox" aria-label="Matching medicines" hidden></ul></div>
         <div class="two">
           <div><label for="time">Time</label><input id="time" type="time" required></div>
-          <div><label for="box">Box</label><select id="box"><option>1</option><option>2</option></select></div>
+          <div><label for="box">Box</label><select id="box"><option value="1">1 (green)</option><option value="2">2 (blue)</option></select></div>
         </div>
         <div><label for="type">Repeat</label>
           <select id="type">

@@ -12,7 +12,7 @@ Mobile-robot project for the Purpose Challenge Bootcamp (Smart City, Innovation 
 
 The Flask app is at the repo root (`app.py`, `static/dashboard.html` (home: due now, Mark taken, calendar, schedule form), `static/medicines.html` + `static/medicines.json`, `static/alerts.html` (Telegram missed-dose alerts; token in untracked `settings.json`), `static/login.html`, `pharmacist.service`, `requirements.txt` (Flask, gpiozero; venv with --system-site-packages on the Pi), `README.md`). It runs on the Pi with no internet needed.
 
-LED pins (BCM): box 1 = GPIO 17, box 2 = GPIO 22 (2 boxes; doses in any other box are removed when the app starts). Placeholder still to replace in `app.py`: `ROBOT_KEY`. Do not commit real passwords or keys; move credentials to environment variables or an untracked config file.
+LED pins (BCM): box 1 (green) = GPIO 17, box 2 (blue) = GPIO 22 (2 boxes; doses in any other box are removed when the app starts). Placeholder still to replace in `app.py`: `ROBOT_KEY`. Do not commit real passwords or keys; move credentials to environment variables or an untracked config file.
 
 ## Git workflow
 

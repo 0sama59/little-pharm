@@ -41,7 +41,7 @@ Medicines are saved in doses.json next to app.py (on the Pi's SD card). Delete t
 Alert settings (incl. the Telegram bot token) are in settings.json next to app.py. It is not in git: keep it that way.
 
 ## LEDs
-LED_PINS at the top of app.py = BCM GPIO pin per box: box 1 = GPIO 17, box 2 = GPIO 22 (2 boxes; doses in any other box are removed when the app starts).
+LED_PINS at the top of app.py = BCM GPIO pin per box: box 1 (green) = GPIO 17, box 2 (blue) = GPIO 22 (2 boxes; doses in any other box are removed when the app starts).
 
 ## Robot code on the same Pi
 GET  http://localhost:5000/api/due               -> due doses, earliest first
