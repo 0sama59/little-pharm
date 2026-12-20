@@ -1,13 +1,17 @@
 # Little Pharmacist: runs on the Raspberry Pi
 
 Pages (tabs at the top right):
-- Boxes (/): doses per box, Mark taken.
-- Dashboard (/dashboard): month calendar, colored days = medicine scheduled (dot color = box).
+- Dashboard (/dashboard, the home page): "Due now" list with Mark taken (turns the box LED off),
+  month calendar, colored days = medicine scheduled (dot color = box), click a day for its list.
   Schedule a medicine with a repeat: every day, every N weeks on chosen weekdays, every N days, or once.
-- Medicines (/medicines): search medicines and what they are used for. Data is in Supabase
-  (table `medicines`, imported from openFDA drug labels). Needs internet on the device viewing the page.
+- Medicines (/medicines): medicines by category and what they are used for. The list is in
+  static/medicines.json on the Pi: edit that file to add or change medicines.
+- Alerts (/alerts): caregiver gets a Telegram message if a dose is not marked taken within
+  N minutes (default 30). One message per missed dose. Setup steps are on the page.
+  "Remember on this device" also keeps the token + chat ID in that browser, so a new or
+  reset Pi is filled in for you ("Forget on this device" removes them).
 
-Everything except the Medicines tab works with no internet.
+Everything works with no internet, except the Telegram alerts (they retry every 30 s until sent).
 
 ## Setup
     sudo apt update
@@ -25,14 +29,19 @@ See the comments inside pharmacist.service.
 
 ## Data
 Medicines are saved in doses.json next to app.py (on the Pi's SD card). Delete the file to reset.
+Alert settings (incl. the Telegram bot token) are in settings.json next to app.py. It is not in git: keep it that way.
 
 ## LEDs
-LED_PINS at the top of app.py = BCM GPIO pin per box: box 1 = GPIO 17, box 2 = GPIO 22, box 3 = GPIO 27.
+LED_PINS at the top of app.py = BCM GPIO pin per box: box 1 = GPIO 17, box 2 = GPIO 22 (2 boxes; doses in any other box are removed when the app starts).
 
 ## Robot code on the same Pi
 GET  http://localhost:5000/api/due               -> due doses, earliest first
-POST http://localhost:5000/api/doses/<id>/taken  -> mark delivered
+POST http://localhost:5000/api/doses/<id>/taken  -> mark delivered (204 = done, 404 = no such dose)
 Both need header  X-Robot-Key: <ROBOT_KEY from app.py>  (change it).
 
 ## Timezone
 sudo raspi-config -> Localisation Options -> Timezone (the Pi clock decides when a dose is due).
+
+## Tests
+    python3 -m unittest discover -s tests -v
+Uses a throwaway data file and a fake clock (never touches doses.json or the LEDs). Run before every release.

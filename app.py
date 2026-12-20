@@ -1,24 +1,31 @@
 """Clever Little Pharmacist: schedule site, runs on the Raspberry Pi.
-Specialist enters: medicine name + time + box number (1-3).
+Specialist enters: medicine name + time + box number (1-2).
 When a dose is due, the box LED turns on and the robot can read it from /api/due.
 Run:  python3 app.py   ->  http://<pi-ip>:5000
 """
 import hmac
 import json
+import os
 import re
 import secrets
 import threading
 import time
+import urllib.error
+import urllib.request
 import uuid
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from flask import Flask, jsonify, redirect, request, send_from_directory, session
 
-DATA = Path(__file__).with_name("doses.json")
+# Where doses are saved. PHARM_DATA lets the tests use a throwaway file.
+DATA = Path(os.environ.get("PHARM_DATA") or Path(__file__).with_name("doses.json"))
+# Caregiver alert settings (Telegram bot token etc.). Not in git: it holds a secret.
+SETTINGS = Path(os.environ.get("PHARM_SETTINGS") or Path(__file__).with_name("settings.json"))
 
 # EDIT THIS: BCM GPIO pin of the LED for each box. Set to None if the LEDs are not on the Pi.
-LED_PINS = {1: 17, 2: 22, 3: 27}
+LED_PINS = {1: 17, 2: 22}
+BOXES = tuple(LED_PINS)  # the robot has 2 boxes
 
 # Login. EDIT THIS: credentials and the key the robot sends in the X-Robot-Key header.
 USERNAME = "admin"
@@ -87,8 +94,37 @@ def load():
     return json.loads(DATA.read_text()) if DATA.exists() else []
 
 
+def write_json(path, obj):
+    # Write to a temp file, then swap it in: if the Pi loses power mid-write,
+    # the file is never left half-written.
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w") as f:
+        f.write(json.dumps(obj, indent=2))
+        f.flush()
+        os.fsync(f.fileno())
+    for attempt in range(5):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:  # Windows only: file briefly open elsewhere
+            if attempt == 4:
+                raise
+            time.sleep(0.05)
+
+
 def save(doses):
-    DATA.write_text(json.dumps(doses, indent=2))
+    write_json(DATA, doses)
+
+
+# Remove doses saved in a box the robot no longer has (box 3 was removed).
+try:
+    _all = load()
+    _kept = [d for d in _all if d.get("box") in BOXES]
+    if len(_kept) != len(_all):
+        save(_kept)
+        print(f"Removed {len(_all) - len(_kept)} dose(s) from boxes other than {BOXES}")
+except Exception as e:
+    print("Could not check doses.json for old boxes:", e)
 
 
 def today():
@@ -120,8 +156,16 @@ def occurs_on(d, day):
     if kind == "days":
         return (day - start).days % every == 0
     if kind == "weeks":
-        week0 = start - timedelta(days=start.weekday())  # Monday of the start week
-        return day.weekday() in r.get("days", []) and ((day - week0).days // 7) % every == 0
+        days = r.get("days", [])
+        if day.weekday() not in days:
+            return False
+        # Count weeks from the week of the FIRST scheduled day on/after start, so
+        # "every 2 weeks on Monday" starting on a Sunday begins the very next day.
+        first = start
+        while first.weekday() not in days:
+            first += timedelta(days=1)
+        week0 = first - timedelta(days=first.weekday())  # Monday of that week
+        return ((day - week0).days // 7) % every == 0
     return False
 
 
@@ -188,9 +232,105 @@ def led_loop():
 threading.Thread(target=led_loop, daemon=True).start()
 
 
+# ---------- caregiver alerts (Telegram) ----------
+# If a due dose is not marked taken within N minutes, send one Telegram message per missed
+# dose to the caregiver. Needs internet on the Pi; everything else keeps working without it.
+DEFAULT_SETTINGS = {"enabled": False, "token": "", "chat_id": "", "minutes": 30}
+settings_lock = threading.Lock()
+
+
+def load_settings():
+    try:
+        s = json.loads(SETTINGS.read_text()) if SETTINGS.exists() else {}
+    except Exception as e:
+        print("settings.json unreadable, alerts off:", e)
+        s = {}
+    return {**DEFAULT_SETTINGS, **s}
+
+
+def telegram(token, method, payload=None):
+    """Call the Telegram Bot API. Returns its "result"; raises RuntimeError with a readable reason."""
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/{method}",
+        data=json.dumps(payload or {}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            body = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            body = json.loads(e.read())
+        except Exception:
+            body = {"description": f"HTTP {e.code}"}
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise RuntimeError(f"No internet or Telegram unreachable ({e})") from None
+    if not body.get("ok"):
+        raise RuntimeError(body.get("description") or "Telegram refused the request")
+    return body.get("result")
+
+
+def send_telegram(token, chat_id, text):
+    telegram(token, "sendMessage", {"chat_id": chat_id, "text": text})
+
+
+def due_since(d):
+    """Date and time the dose became due (its latest scheduled time), or None."""
+    slot = last_slot(d)
+    return datetime.fromisoformat(f"{slot}T{d['time']}") if slot else None
+
+
+def missed_message(d, slot):
+    when = d["time"] if slot == today() else f"{d['time']} on {date.fromisoformat(slot).strftime('%a %d %b')}"
+    return (f"⚠️ Little Pharmacist: missed dose\n"
+            f"{d['name']} (box {d['box']}) was due at {when} and has not been marked taken.")
+
+
+def check_missed():
+    """Send an alert for each dose that has been due for too long. Returns the ids alerted."""
+    s = load_settings()
+    if not (s["enabled"] and s["token"] and s["chat_id"]):
+        return []
+    limit = timedelta(minutes=int(s["minutes"]))
+    now = datetime.now()
+    with lock:
+        late = [(d, last_slot(d)) for d in load()
+                if is_due(d) and d.get("alerted") != last_slot(d) and now - due_since(d) >= limit]
+    sent = {}
+    for d, slot in late:  # send outside the lock: the network can be slow
+        try:
+            send_telegram(s["token"], s["chat_id"], missed_message(d, slot))
+            sent[d["id"]] = slot
+        except Exception as e:
+            print(f"Alert for {d['name']} not sent, will retry:", e)
+    if sent:
+        with lock:  # remember which day was alerted, so each missed dose is sent only once
+            doses = load()
+            for d in doses:
+                if d["id"] in sent:
+                    d["alerted"] = sent[d["id"]]
+            save(doses)
+    return list(sent)
+
+
+def alert_loop():
+    while True:
+        time.sleep(30)
+        try:
+            check_missed()
+        except Exception as e:
+            print("Alert loop error:", e)
+
+
+if not os.environ.get("PHARM_NO_ALERT_LOOP"):  # the tests call check_missed() themselves
+    threading.Thread(target=alert_loop, daemon=True).start()
+
+
 # ---------- API ----------
 def view(d):
-    return {**d, "due": is_due(d), "taken_today": d.get("last_taken") == today()}
+    due_now = is_due(d)
+    return {**d, "due": due_now, "taken_today": d.get("last_taken") == today(),
+            "caregiver_alerted": due_now and d.get("alerted") == last_slot(d)}
 
 
 @app.get("/api/doses")
@@ -242,8 +382,8 @@ def add_dose():
         return jsonify(error="Enter a medicine name."), 400
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t):
         return jsonify(error="Time must look like 08:30."), 400
-    if box not in (1, 2, 3):
-        return jsonify(error="Box must be 1, 2 or 3."), 400
+    if box not in BOXES:
+        return jsonify(error="Box must be 1 or 2."), 400
     repeat, err = parse_repeat(body.get("repeat"))
     if err:
         return jsonify(error=err), 400
@@ -273,12 +413,15 @@ def delete_dose(dose_id):
 def taken(dose_id):
     with lock:
         doses = load()
-        for d in doses:
-            # Record which scheduled day was taken, so a dose missed yesterday and taken
-            # after midnight still comes due again tonight.
-            if d["id"] == dose_id and last_slot(d):
-                d["last_taken"] = last_slot(d)
-        save(doses)
+        d = next((x for x in doses if x["id"] == dose_id), None)
+        if d is None:
+            return jsonify(error="No such dose."), 404
+        # Record which scheduled day was taken, so a dose missed yesterday and taken
+        # after midnight still comes due again tonight.
+        slot = last_slot(d)
+        if slot:
+            d["last_taken"] = slot
+            save(doses)
     return "", 204
 
 
@@ -301,6 +444,8 @@ def calendar():
     nxt = (first + timedelta(days=32)).replace(day=1)
     with lock:
         doses = sorted(load(), key=lambda d: d["time"])
+    # The day each dose is due on (if it is due), worked out once per dose, not once per day.
+    due_on = {d["id"]: last_slot(d) for d in doses if is_due(d)}
     out = {}
     day = first
     while day < nxt:
@@ -308,14 +453,107 @@ def calendar():
             if occurs_on(d, day):
                 out.setdefault(day.isoformat(), []).append({
                     "id": d["id"], "name": d["name"], "time": d["time"], "box": d["box"],
-                    "taken": d.get("last_taken") == day.isoformat()})
+                    "taken": d.get("last_taken") == day.isoformat(),
+                    "due": due_on.get(d["id"]) == day.isoformat()})
         day += timedelta(days=1)
     return jsonify(out)
 
 
+TOKEN_RE = re.compile(r"\d{5,}:[A-Za-z0-9_-]{30,}")
+CHAT_RE = re.compile(r"-?\d{3,}|@[A-Za-z0-9_]{5,}")
+
+
+def public_settings(s):
+    """Settings as the browser sees them: the bot token is never sent back, only its last 4."""
+    return {"enabled": s["enabled"], "chat_id": s["chat_id"], "minutes": s["minutes"],
+            "token_set": bool(s["token"]), "token_hint": s["token"][-4:] if s["token"] else ""}
+
+
+@app.get("/api/settings")
+def get_settings():
+    with settings_lock:
+        return jsonify(public_settings(load_settings()))
+
+
+@app.post("/api/settings")
+def set_settings():
+    body = request.get_json(silent=True) or {}
+    with settings_lock:
+        s = load_settings()
+        token = str(body.get("token") or "").strip()
+        if token:  # blank = keep the saved token
+            if not TOKEN_RE.fullmatch(token):
+                return jsonify(error="That doesn't look like a bot token (e.g. 123456789:AAE...)."), 400
+            s["token"] = token
+        if "chat_id" in body:
+            chat = str(body.get("chat_id") or "").strip()
+            if chat and not CHAT_RE.fullmatch(chat):
+                return jsonify(error="Chat ID must be a number like 123456789 (use Find my chat ID)."), 400
+            s["chat_id"] = chat
+        if "minutes" in body:
+            try:
+                minutes = int(body.get("minutes"))
+            except (TypeError, ValueError):
+                minutes = 0
+            if not 1 <= minutes <= 1440:
+                return jsonify(error="Minutes must be 1 to 1440."), 400
+            s["minutes"] = minutes
+        if "enabled" in body:
+            s["enabled"] = bool(body.get("enabled"))
+        if s["enabled"] and not (s["token"] and s["chat_id"]):
+            return jsonify(error="Add the bot token and chat ID before turning alerts on."), 400
+        write_json(SETTINGS, s)
+        return jsonify(public_settings(s))
+
+
+def _token_for(body):
+    return str(body.get("token") or "").strip() or load_settings()["token"]
+
+
+@app.post("/api/settings/find-chat")
+def find_chat():
+    """Chats that recently messaged the bot, so the caregiver can pick theirs."""
+    token = _token_for(request.get_json(silent=True) or {})
+    if not token:
+        return jsonify(error="Enter the bot token first."), 400
+    try:
+        updates = telegram(token, "getUpdates", {"limit": 100})
+    except RuntimeError as e:
+        return jsonify(error=str(e)), 502
+    chats = {}
+    for u in updates or []:
+        msg = u.get("message") or u.get("my_chat_member") or u.get("channel_post") or {}
+        c = msg.get("chat") or {}
+        if "id" in c:
+            name = c.get("title") or " ".join(x for x in (c.get("first_name"), c.get("last_name")) if x) or c.get("username") or ""
+            chats[str(c["id"])] = name
+    if not chats:
+        return jsonify(error="No messages yet. Open your bot in Telegram, press Start (or send hi), then try again."), 404
+    return jsonify([{"id": k, "name": v} for k, v in chats.items()])
+
+
+@app.post("/api/settings/test")
+def test_alert():
+    body = request.get_json(silent=True) or {}
+    token = _token_for(body)
+    chat = str(body.get("chat_id") or "").strip() or load_settings()["chat_id"]
+    if not (token and chat):
+        return jsonify(error="Enter the bot token and chat ID first."), 400
+    try:
+        send_telegram(token, chat, "✅ Little Pharmacist: test message. Missed-dose alerts will arrive here.")
+    except RuntimeError as e:
+        return jsonify(error=str(e)), 502
+    return "", 204
+
+
 @app.get("/")
 def index():
-    return send_from_directory("static", "index.html")
+    return redirect("/dashboard")
+
+
+@app.get("/alerts")
+def alerts_page():
+    return send_from_directory("static", "alerts.html")
 
 
 @app.get("/dashboard")

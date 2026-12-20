@@ -6,7 +6,7 @@
 <title>Dashboard · Little Pharmacist</title>
 <style>
   :root { color-scheme:dark; --bg:#0f1715; --card:#17221f; --field:#0f1715; --ink:#e3eeeb; --muted:#93aaa4; --teal:#3fb39c; --btn:#14806d; --line:#2a3a36; --due:#ff7a5c;
-          --b1:#3fb39c; --b2:#e0a83e; --b3:#a58cf0; }
+          --b1:#3fb39c; --b2:#e0a83e; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
   .wrap { max-width:960px; margin:0 auto; padding:24px 16px 48px; }
@@ -39,7 +39,18 @@
   .day.sel { outline:2px solid var(--ink); }
   .dots { display:flex; gap:3px; flex-wrap:wrap; }
   .dot { width:9px; height:9px; border-radius:50%; }
-  .b1 { background:var(--b1); } .b2 { background:var(--b2); } .b3 { background:var(--b3); }
+  .b1 { background:var(--b1); } .b2 { background:var(--b2); }
+
+  /* medicine name dropdown */
+  .combo { position:relative; }
+  #medList { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:10; margin:0; padding:4px; list-style:none;
+             background:var(--card); border:1px solid var(--teal); border-radius:8px; max-height:260px; overflow-y:auto;
+             box-shadow:0 8px 24px rgba(0,0,0,.45); }
+  #medList[hidden] { display:none; }
+  #medList li { padding:8px 10px; border-radius:6px; cursor:pointer; display:flex; justify-content:space-between; gap:10px; align-items:baseline; }
+  #medList li .cat { color:var(--muted); font-size:.8rem; text-align:right; }
+  #medList li[aria-selected="true"], #medList li:hover { background:#1d3a33; }
+  #medList li.none { color:var(--muted); cursor:default; background:none; font-size:.9rem; }
   .legend { display:flex; gap:14px; color:var(--muted); font-size:.85rem; margin-top:10px; flex-wrap:wrap; }
   .legend span { display:inline-flex; align-items:center; gap:5px; }
   @media (max-width:600px){ .day { min-height:48px; padding:4px; } }
@@ -51,7 +62,11 @@
   .item .t { font-weight:600; font-variant-numeric:tabular-nums; }
   .item .n { flex:1; word-break:break-word; }
   .item.taken .n { text-decoration:line-through; color:var(--muted); }
-  .empty { color:var(--muted); font-size:.9rem; }
+  .empty { color:var(--muted); font-size:.9rem; font-weight:400; }
+  .due-card { border:2px solid var(--due); margin-bottom:16px; }
+  .item.due .t, .item.due .n { color:var(--due); }
+  .item button { padding:6px 10px; font-size:.85rem; }
+  button.del { background:transparent; color:var(--muted); }
 
   form { display:grid; gap:12px; }
   .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
@@ -64,12 +79,22 @@
   .wdays label:has(input:focus-visible) { outline:2px solid var(--teal); outline-offset:2px; }
   #msg { min-height:1.5em; color:var(--due); margin:0; }
   .hide { display:none; }
+  .net { background:#3a1d17; border:1px solid var(--due); color:var(--due); border-radius:8px; padding:10px 14px; margin:0 0 16px; }
+  .net[hidden], .due-card[hidden] { display:none; }
+  button:disabled { opacity:.5; cursor:default; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="top"><h1>Little Pharmacist</h1>
-    <nav><a href="/">Boxes</a><a href="/dashboard" aria-current="page">Dashboard</a><a href="/medicines">Medicines</a><button class="ghost" id="out">Log out</button></nav></header>
+    <nav><a href="/dashboard" aria-current="page">Dashboard</a><a href="/medicines">Medicines</a><a href="/alerts">Alerts</a><button class="ghost" id="out">Log out</button></nav></header>
+
+  <p class="net" id="net" role="alert" hidden>Can't reach the Pi right now. Retrying…</p>
+
+  <section class="card due-card" id="dueCard" aria-live="polite" hidden>
+    <h2>Due now <span class="empty">(box LED is on until marked taken)</span></h2>
+    <div id="dueList"></div>
+  </section>
 
   <section class="card" aria-labelledby="month">
     <div class="cal-head">
@@ -78,7 +103,7 @@
       <button class="ghost" id="next" aria-label="Next month">›</button>
     </div>
     <div class="grid" id="cal"></div>
-    <div class="legend"><span><i class="dot b1"></i>Box 1</span><span><i class="dot b2"></i>Box 2</span><span><i class="dot b3"></i>Box 3</span><span>Colored day = medicine scheduled</span></div>
+    <div class="legend"><span><i class="dot b1"></i>Box 1</span><span><i class="dot b2"></i>Box 2</span><span>Colored day = medicine scheduled</span></div>
   </section>
 
   <div class="cols">
@@ -90,10 +115,13 @@
     <section class="card">
       <h2>Schedule a medicine</h2>
       <form id="f">
-        <div><label for="name">Medicine name</label><input id="name" maxlength="40" required list="meds" autocomplete="off"><datalist id="meds"></datalist></div>
+        <div class="combo"><label for="name">Medicine name</label>
+          <input id="name" maxlength="40" required autocomplete="off" role="combobox" aria-expanded="false"
+                 aria-controls="medList" aria-autocomplete="list" placeholder="Start typing, e.g. amox">
+          <ul id="medList" role="listbox" aria-label="Matching medicines" hidden></ul></div>
         <div class="two">
           <div><label for="time">Time</label><input id="time" type="time" required></div>
-          <div><label for="box">Box</label><select id="box"><option>1</option><option>2</option><option>3</option></select></div>
+          <div><label for="box">Box</label><select id="box"><option>1</option><option>2</option></select></div>
         </div>
         <div><label for="type">Repeat</label>
           <select id="type">
@@ -118,13 +146,27 @@ const $ = id => document.getElementById(id);
 function esc(s){ return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function iso(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
 
-const now = new Date();
-let year = now.getFullYear(), month = now.getMonth(), data = {}, selected = iso(now);
+const todayIso = () => iso(new Date());   // fresh each time: the page may stay open for days
+const start0 = new Date();
+let year = start0.getFullYear(), month = start0.getMonth(), data = {}, selected = todayIso(), monthSeq = 0;
+
+// All calls to the Pi go through here: handles "logged out" and "Pi not reachable".
+async function api(url, opts) {
+  try {
+    const r = await fetch(url, opts);
+    if (r.status === 401) { location = '/login'; return null; }
+    $('net').hidden = true;
+    return r;
+  } catch (_) {
+    $('net').hidden = false;
+    return null;
+  }
+}
 
 async function loadMonth() {
-  const key = year + '-' + String(month+1).padStart(2,'0');
-  const r = await fetch('/api/calendar?month=' + key);
-  if (r.status === 401) { location = '/login'; return; }
+  const key = year + '-' + String(month+1).padStart(2,'0'), my = ++monthSeq;
+  const r = await api('/api/calendar?month=' + key);
+  if (!r || !r.ok || my !== monthSeq) return;      // failed, or a newer month was asked for meanwhile
   data = await r.json();
   $('month').textContent = new Date(year, month, 1).toLocaleDateString(undefined, {month:'long', year:'numeric'});
   const cal = $('cal'); cal.innerHTML = '';
@@ -136,7 +178,8 @@ async function loadMonth() {
     const ds = iso(new Date(year, month, n)), list = data[ds] || [];
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'day' + (list.length ? ' has' : '') + (ds === iso(now) ? ' today' : '') + (ds === selected ? ' sel' : '');
+    b.className = 'day' + (list.length ? ' has' : '') + (ds === todayIso() ? ' today' : '') + (ds === selected ? ' sel' : '');
+    if (ds === todayIso()) b.setAttribute('aria-current', 'date');
     b.setAttribute('aria-label', ds + (list.length ? ', ' + list.length + ' medicine' + (list.length > 1 ? 's' : '') : ''));
     b.innerHTML = '<span class="num">' + n + '</span><span class="dots">' +
       list.map(d => '<i class="dot b' + d.box + '"></i>').join('') + '</span>';
@@ -149,14 +192,55 @@ async function loadMonth() {
 function showDay() {
   const list = data[selected];
   const [y, m, d] = selected.split('-').map(Number);
-  if (y !== year || m-1 !== month) { $('dayTitle').textContent = 'Pick a day'; return; }
+  if (y !== year || m-1 !== month) {   // selected day is in another month: clear the old list too
+    $('dayTitle').textContent = 'Pick a day';
+    $('dayList').className = 'empty';
+    $('dayList').textContent = 'Click a day on the calendar to see its medicines.';
+    return;
+  }
   $('dayTitle').textContent = new Date(y, m-1, d).toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'});
   $('dayList').className = list && list.length ? '' : 'empty';
-  $('dayList').innerHTML = list && list.length
-    ? list.map(x => '<div class="item' + (x.taken ? ' taken' : '') + '"><i class="dot b' + x.box + '"></i><span class="t">' + x.time +
-        '</span><span class="n">' + esc(x.name) + '</span><span class="empty">Box ' + x.box + (x.taken ? ' · taken' : '') + '</span></div>').join('')
-    : 'No medicine on this day.';
+  $('dayList').innerHTML = '';
+  if (!list || !list.length) { $('dayList').textContent = 'No medicine on this day.'; return; }
+  list.forEach(x => $('dayList').appendChild(itemRow(x, x.taken ? ' · taken' : '')));
 }
+
+// One dose row: dot, time, name, box, Mark taken (if due) and Delete.
+function itemRow(x, note) {
+  const r = document.createElement('div');
+  r.className = 'item' + (x.taken ? ' taken' : '') + (x.due ? ' due' : '');
+  r.innerHTML = '<i class="dot b' + x.box + '"></i><span class="t">' + x.time + '</span><span class="n">' + esc(x.name) +
+    '</span><span class="empty">Box ' + x.box + note + '</span>';
+  if (x.due) {
+    const t = document.createElement('button'); t.className = 'ghost'; t.textContent = 'Mark taken';
+    t.onclick = async () => {
+      t.disabled = true;
+      await api('/api/doses/' + x.id + '/taken', {method:'POST'});
+      refresh();
+    };
+    r.appendChild(t);
+  }
+  const del = document.createElement('button'); del.className = 'del'; del.textContent = 'Delete';
+  del.setAttribute('aria-label', 'Delete ' + x.name + ' from the schedule');
+  del.onclick = async () => {
+    if (!confirm('Delete ' + x.name + ' (box ' + x.box + ') from the schedule? This removes it on all days.')) return;
+    del.disabled = true;
+    await api('/api/doses/' + x.id, {method:'DELETE'});
+    refresh();
+  };
+  r.appendChild(del);
+  return r;
+}
+
+async function loadDue() {
+  const r = await api('/api/doses');
+  if (!r || !r.ok) return;
+  const due = (await r.json()).filter(d => d.due);
+  $('dueCard').hidden = !due.length;
+  $('dueList').innerHTML = '';
+  due.forEach(d => $('dueList').appendChild(itemRow(d, d.caregiver_alerted ? ' · caregiver alerted' : '')));
+}
+function refresh() { loadDue(); loadMonth(); }
 
 $('prev').onclick = () => { if (--month < 0) { month = 11; year--; } loadMonth(); };
 $('next').onclick = () => { if (++month > 11) { month = 0; year++; } loadMonth(); };
@@ -167,9 +251,15 @@ WD.forEach((w, i) => {
   l.innerHTML = '<input type="checkbox" value="' + i + '"><span>' + w + '</span>';
   $('wdays').appendChild(l);
 });
-$('start').value = iso(now);
+$('start').value = todayIso();
 function syncForm() {
   const t = $('type').value;
+  // Switching to "weeks" with no day ticked: tick the start date's weekday as a sensible default.
+  const boxes = [...$('wdays').querySelectorAll('input')];
+  if (t === 'weeks' && !boxes.some(c => c.checked) && $('start').value) {
+    const [y, m, d] = $('start').value.split('-').map(Number);
+    boxes[(new Date(y, m-1, d).getDay() + 6) % 7].checked = true;
+  }
   $('everyRow').classList.toggle('hide', t !== 'weeks' && t !== 'days');
   $('daysRow').classList.toggle('hide', t !== 'weeks');
   $('everyLabel').textContent = t === 'weeks' ? 'Every how many weeks?' : 'Every how many days?';
@@ -180,34 +270,82 @@ $('type').onchange = syncForm; syncForm();
 
 $('f').addEventListener('submit', async e => {
   e.preventDefault(); $('msg').textContent = '';
+  const btn = e.target.querySelector('button[type="submit"]');
+  if (btn.disabled) return;                       // already saving: no double-adds
   const type = $('type').value, repeat = {type};
   if (type === 'weeks' || type === 'days') repeat.every = Number($('every').value);
   if (type === 'weeks') repeat.days = [...$('wdays').querySelectorAll('input:checked')].map(c => Number(c.value));
-  const res = await fetch('/api/doses', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({name:$('name').value, time:$('time').value, box:$('box').value, start:$('start').value, repeat})});
-  if (!res.ok) { $('msg').textContent = (await res.json()).error; return; }
-  const start = $('start').value;
-  e.target.reset(); $('start').value = iso(now); syncForm();
-  const [y, m] = start.split('-').map(Number); year = y; month = m-1; selected = start;
-  loadMonth();
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const res = await api('/api/doses', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({name:$('name').value, time:$('time').value, box:$('box').value, start:$('start').value, repeat})});
+    if (!res) { $('msg').textContent = 'Could not reach the Pi. Nothing was saved.'; return; }
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      $('msg').textContent = body.error || 'Could not save (error ' + res.status + ').';
+      return;
+    }
+    const start = $('start').value;
+    e.target.reset(); $('start').value = todayIso(); syncForm();
+    const [y, m] = start.split('-').map(Number); year = y; month = m-1; selected = start;
+    refresh();
+  } finally {
+    btn.disabled = false; btn.textContent = 'Add to schedule';
+  }
 });
 
-// Medicine name suggestions from the medicines database (needs internet; skipped if offline).
-let sugTimer;
-$('name').addEventListener('input', () => {
-  clearTimeout(sugTimer);
-  const q = $('name').value.trim();
-  if (q.length < 2) return;
-  sugTimer = setTimeout(async () => {
-    try {
-      const rows = await window.searchMedicines(q, 8);
-      $('meds').innerHTML = rows.map(r => '<option value="' + esc(r.generic_name) + '">').join('');
-    } catch (_) {}
-  }, 250);
+// Medicine name dropdown: every medicine in static/medicines.json that matches what is typed.
+const nameIn = $('name'), medList = $('medList');
+let matches = [], active = -1;
+
+function closeList() {
+  medList.hidden = true; nameIn.setAttribute('aria-expanded', 'false');
+  nameIn.removeAttribute('aria-activedescendant'); active = -1;
+}
+function setActive(i) {
+  const items = medList.querySelectorAll('li[role="option"]');
+  items.forEach(li => li.setAttribute('aria-selected', 'false'));
+  active = i;
+  if (i < 0 || !items[i]) { nameIn.removeAttribute('aria-activedescendant'); return; }
+  items[i].setAttribute('aria-selected', 'true');
+  items[i].scrollIntoView({block: 'nearest'});
+  nameIn.setAttribute('aria-activedescendant', items[i].id);
+}
+function pick(i) {
+  nameIn.value = matches[i].name;
+  closeList();
+  $('time').focus();
+}
+async function openList() {
+  const q = nameIn.value.trim();
+  if (!q) { closeList(); return; }
+  try {   // names only here (the Medicines tab also searches what they are used for)
+    matches = (await window.searchMedicines(q)).filter(m => m.name.toLowerCase().includes(q.toLowerCase()));
+  } catch (_) { matches = []; }
+  if (nameIn.value.trim() !== q) return;          // typed more while loading
+  medList.innerHTML = matches.length
+    ? matches.map((m, i) => '<li role="option" id="med-' + i + '" aria-selected="false"><span>' + esc(m.name) +
+        '</span><span class="cat">' + esc(m.category) + '</span></li>').join('')
+    : '<li class="none">No match. You can still type any name.</li>';
+  medList.querySelectorAll('li[role="option"]').forEach((li, i) =>
+    li.addEventListener('mousedown', e => { e.preventDefault(); pick(i); }));  // before the input loses focus
+  medList.hidden = false; nameIn.setAttribute('aria-expanded', 'true');
+  active = -1;
+}
+nameIn.addEventListener('input', openList);
+nameIn.addEventListener('focus', () => { if (nameIn.value.trim()) openList(); });
+nameIn.addEventListener('blur', closeList);
+nameIn.addEventListener('keydown', e => {
+  const open = !medList.hidden && matches.length;
+  if (e.key === 'ArrowDown') { e.preventDefault(); if (medList.hidden) openList(); else if (open) setActive((active + 1) % matches.length); }
+  else if (e.key === 'ArrowUp' && open) { e.preventDefault(); setActive(active <= 0 ? matches.length - 1 : active - 1); }
+  else if (e.key === 'Enter' && open && active >= 0) { e.preventDefault(); pick(active); }
+  else if (e.key === 'Escape' && !medList.hidden) { e.preventDefault(); closeList(); }
 });
 
 $('out').onclick = async () => { await fetch('/logout', {method:'POST'}); location = '/login'; };
-loadMonth();
+refresh();
+setInterval(loadDue, 5000);   // a dose becoming due shows up without reloading
 </script>
 <script src="/static/medicines-db.js"></script>
 </body>

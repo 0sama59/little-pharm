@@ -1,23 +1,21 @@
-// Reads the medicines database in Supabase (table "medicines", imported from openFDA drug labels).
-// The key below is Supabase's publishable key: it is meant to be public and can only READ this table.
-// Needs internet on the device that opens the page (not on the Pi).
-const SUPABASE_URL = 'https://dclgeukzfvoiavnvpzsq.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_U3xQRHq5dgEayDjw2lilcA_VmNvGw1n';
+// Medicines list stored on the Pi in static/medicines.json (fast, works with no internet).
+// To add or change a medicine, edit that file: {"category": ..., "name": ..., "used_for": ...}.
+let _medicines;
+window.loadMedicines = async function () {
+  if (!_medicines) {
+    const r = await fetch('/static/medicines.json');
+    if (!r.ok) throw new Error('Could not load medicines.json');
+    _medicines = await r.json();
+  }
+  return _medicines;
+};
 
-async function medicinesQuery(params) {
-  const r = await fetch(SUPABASE_URL + '/rest/v1/medicines?' + params, {
-    headers: { apikey: SUPABASE_KEY, Prefer: 'count=exact' },
-  });
-  if (!r.ok) throw new Error('Medicines database error ' + r.status);
-  const total = Number((r.headers.get('content-range') || '').split('/')[1]) || 0;
-  return { rows: await r.json(), total };
-}
-
-// Search by generic or brand name. Returns up to `limit` rows starting at `offset`.
-window.searchMedicines = async function (q, limit = 25, offset = 0, withTotal = false) {
-  const safe = String(q || '').replace(/[^\p{L}\p{N} \-]/gu, ' ').trim();
-  let p = 'select=generic_name,brand_name,used_for&order=generic_name&limit=' + limit + '&offset=' + offset;
-  if (safe) p += '&or=(generic_name.ilike.*' + encodeURIComponent(safe) + '*,brand_name.ilike.*' + encodeURIComponent(safe) + '*)';
-  const res = await medicinesQuery(p);
-  return withTotal ? res : res.rows;
+// Search by name, category or what it is used for. Names that start with the text come first.
+window.searchMedicines = async function (q, limit = Infinity) {
+  const all = await loadMedicines();
+  const s = String(q || '').trim().toLowerCase();
+  if (!s) return all.slice(0, limit);
+  const hits = all.filter(m => (m.name + ' ' + m.category + ' ' + m.used_for).toLowerCase().includes(s));
+  const rank = m => m.name.toLowerCase().startsWith(s) ? 0 : m.name.toLowerCase().includes(s) ? 1 : 2;
+  return hits.sort((a, b) => rank(a) - rank(b)).slice(0, limit);
 };

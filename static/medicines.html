@@ -17,66 +17,54 @@
   nav a[aria-current] { color:var(--ink); background:var(--card); border:1px solid var(--line); }
   button { padding:10px 16px; border:0; border-radius:6px; background:var(--btn); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
   button.ghost { background:transparent; color:var(--teal); border:1px solid var(--teal); }
-  button:disabled { opacity:.4; cursor:default; }
   input { width:100%; padding:12px; border:1px solid var(--line); border-radius:8px; font:inherit; background:var(--card); color:var(--ink); }
   :focus-visible { outline:2px solid var(--teal); outline-offset:2px; }
   .info { color:var(--muted); font-size:.9rem; margin:8px 0 16px; min-height:1.4em; }
   .info.err { color:var(--due); }
-  .list { display:grid; gap:10px; }
-  .med { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
-  .med h2 { margin:0; font-size:1.05rem; }
-  .med .brand { color:var(--teal); font-size:.85rem; }
-  .med p { margin:6px 0 0; color:var(--muted); font-size:.92rem; }
-  .pager { display:flex; justify-content:space-between; align-items:center; margin-top:16px; color:var(--muted); font-size:.9rem; }
+  h2 { font-size:1rem; color:var(--teal); margin:24px 0 10px; }
+  .list { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:10px; }
+  .med { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .med h3 { margin:0; font-size:1rem; }
+  .med p { margin:4px 0 0; color:var(--muted); font-size:.9rem; }
   .note { color:var(--muted); font-size:.8rem; margin-top:24px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="top"><h1>Little Pharmacist</h1>
-    <nav><a href="/">Boxes</a><a href="/dashboard">Dashboard</a><a href="/medicines" aria-current="page">Medicines</a><button class="ghost" id="out">Log out</button></nav></header>
+    <nav><a href="/dashboard">Dashboard</a><a href="/medicines" aria-current="page">Medicines</a><a href="/alerts">Alerts</a><button class="ghost" id="out">Log out</button></nav></header>
 
-  <label for="q" style="display:block;margin-bottom:6px">Search medicines by name or brand</label>
-  <input id="q" type="search" placeholder="e.g. ibuprofen, aspirin, metformin" autocomplete="off">
+  <label for="q" style="display:block;margin-bottom:6px">Search medicines</label>
+  <input id="q" type="search" placeholder="Name or use, e.g. ibuprofen, fever, asthma" autocomplete="off">
   <p class="info" id="info" role="status"></p>
-  <div class="list" id="list"></div>
-  <div class="pager"><button class="ghost" id="prev" disabled>‹ Previous</button><span id="page"></span><button class="ghost" id="next" disabled>Next ›</button></div>
-  <p class="note">Data: U.S. FDA drug labels (openFDA), shortened. For reference only, not medical advice. Needs internet.</p>
+  <div id="groups"></div>
+  <p class="note">For reference only, not medical advice. The list is in static/medicines.json on the Pi.</p>
 </div>
 <script src="/static/medicines-db.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-const PER = 25;
-let offset = 0, total = 0, timer, seq = 0;
 
-async function run() {
-  const my = ++seq, q = $('q').value;
-  $('info').className = 'info'; $('info').textContent = 'Loading…';
+async function show() {
   try {
-    const res = await searchMedicines(q, PER, offset, true);
-    if (my !== seq) return;               // a newer search already started
-    total = res.total;
-    $('info').textContent = total ? total.toLocaleString() + ' medicine' + (total === 1 ? '' : 's') + (q.trim() ? ' found' : ' in the database') : 'No medicine found.';
-    $('list').innerHTML = res.rows.map(m =>
-      '<article class="med"><h2>' + esc(m.generic_name) + '</h2>' +
-      (m.brand_name && m.brand_name !== m.generic_name ? '<div class="brand">Brand: ' + esc(m.brand_name) + '</div>' : '') +
-      '<p>' + esc(m.used_for) + '</p></article>').join('');
-    $('page').textContent = total ? (offset + 1) + '–' + Math.min(offset + PER, total) + ' of ' + total.toLocaleString() : '';
-    $('prev').disabled = offset === 0;
-    $('next').disabled = offset + PER >= total;
+    const q = $('q').value.trim();
+    const rows = q ? await searchMedicines(q) : await loadMedicines();
+    $('info').className = 'info';
+    $('info').textContent = rows.length + ' medicine' + (rows.length === 1 ? '' : 's') + (q ? ' found' : '');
+    const groups = {};
+    rows.forEach(m => (groups[m.category] = groups[m.category] || []).push(m));
+    $('groups').innerHTML = Object.entries(groups).map(([cat, list]) =>
+      '<h2>' + esc(cat) + '</h2><div class="list">' +
+      list.map(m => '<article class="med"><h3>' + esc(m.name) + '</h3><p>' + esc(m.used_for) + '</p></article>').join('') +
+      '</div>').join('');
   } catch (e) {
-    if (my !== seq) return;
     $('info').className = 'info err';
-    $('info').textContent = 'Could not reach the medicines database. Check the internet connection.';
-    $('list').innerHTML = '';
+    $('info').textContent = 'Could not load the medicines list.';
   }
 }
-$('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { offset = 0; run(); }, 250); });
-$('prev').onclick = () => { offset = Math.max(0, offset - PER); run(); scrollTo(0, 0); };
-$('next').onclick = () => { offset += PER; run(); scrollTo(0, 0); };
+$('q').addEventListener('input', show);
 $('out').onclick = async () => { await fetch('/logout', {method:'POST'}); location = '/login'; };
-run();
+show();
 </script>
 </body>
 </html>
