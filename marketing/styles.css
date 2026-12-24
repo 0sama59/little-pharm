@@ -151,7 +151,6 @@ tfoot th,tfoot td { font-weight:700; border-bottom:0; border-top:3px solid var(-
 .founders ul { list-style:none; padding:0; margin:clamp(28px,4vw,56px) 0 0; }
 .founders li { display:grid; grid-template-columns:minmax(0,7fr) minmax(0,5fr); gap:8px 48px; align-items:baseline; padding:clamp(20px,2.6vw,34px) 0; border-top:3px solid var(--ink); }
 .founders b { font:700 clamp(1.45rem,3.6vw,2.9rem)/1.1 var(--show); letter-spacing:-.025em; }
-.founders .todo b { color:var(--alert); }
 footer { background:var(--deep); color:#fff; padding:clamp(48px,7vw,96px) max(var(--pad),calc((100vw - var(--max))/2)); --soft:#e0f3e8; }
 footer p { max-width:36em; } footer p + p { margin-top:14px; }
 .sign { font:700 clamp(3.4rem,15vw,12rem)/1 var(--show); letter-spacing:-.05em; max-width:none; margin-bottom:28px; }
