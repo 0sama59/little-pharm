@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from datetime import date, datetime
 from pathlib import Path
@@ -17,6 +18,7 @@ TMP = Path(tempfile.mkdtemp())
 os.environ["PHARM_DATA"] = str(TMP / "doses.json")
 os.environ["PHARM_SETTINGS"] = str(TMP / "settings.json")
 os.environ["PHARM_NO_ALERT_LOOP"] = "1"  # tests call check_missed() themselves
+os.environ["PHARM_NO_LED_LOOP"] = "1"    # tests call check_buzz() themselves
 # A box-3 dose saved by an older version: must be removed when the app starts.
 (TMP / "doses.json").write_text(json.dumps([
     {"id": "old1", "name": "Keep", "time": "08:00", "box": 1, "last_taken": None, "created": "2026-12-01"},
@@ -344,6 +346,110 @@ class Alerts(unittest.TestCase):
     def test_settings_file_is_not_committed(self):
         ignored = (ROOT / ".gitignore").read_text().split()
         self.assertIn("settings.json", ignored)
+
+
+class FakeBuzzer:
+    def __init__(self):
+        self.ons = 0
+        self.state = False
+
+    def on(self):
+        self.ons += 1
+        self.state = True
+
+    def off(self):
+        self.state = False
+
+
+class BuzzerTests(unittest.TestCase):
+    def setUp(self):
+        self._real = app.buzzer
+        app.buzzer = FakeBuzzer()
+        self._pattern = app.BUZZ_PATTERN
+        app.BUZZ_PATTERN = [(0.01, 0.01)]  # fast beeps for the tests
+        app.stop_buzz()
+        self._wait_idle()
+        with app.lock:
+            app.save([])
+        self.c = app.app.test_client()
+        self.c.post("/login", data={"username": app.USERNAME, "password": app.PASSWORD})
+        at(2026, 12, 13, 8, 0)
+
+    def tearDown(self):
+        app.stop_buzz()
+        self._wait_idle()
+        app.buzzer = self._real
+        app.BUZZ_PATTERN = self._pattern
+
+    def _wait_idle(self, limit=3):
+        end = time.monotonic() + limit
+        while app._buzzing and time.monotonic() < end:
+            time.sleep(0.01)
+
+    def due(self):
+        with app.lock:
+            return [d for d in app.load() if app.is_due(d)]
+
+    def check(self):
+        with app.lock:  # same as the LED loop: read due doses and check them under one lock
+            return app.check_buzz([d for d in app.load() if app.is_due(d)])
+
+    def test_beeps_once_when_due_then_stops(self):
+        self.c.post("/api/doses", json={"name": "A", "time": "08:00", "box": 1})
+        self.assertEqual(len(self.check()), 1)
+        self.assertTrue(app._buzzing)
+        self.assertEqual(self.check(), [])            # same dose: no second beep
+        app.stop_buzz()
+        self._wait_idle()
+        self.assertFalse(app._buzzing)
+        self.assertGreater(app.buzzer.ons, 0)
+        self.assertFalse(app.buzzer.state)            # left off
+
+    def test_beeps_for_about_the_set_time(self):
+        t = time.monotonic()
+        app.start_buzz(0.3)
+        self._wait_idle()
+        self.assertGreaterEqual(time.monotonic() - t, 0.25)
+        self.assertFalse(app.buzzer.state)
+
+    def test_mark_taken_stops_beeping(self):
+        dose_id = self.c.post("/api/doses", json={"name": "A", "time": "08:00", "box": 1}).get_json()["id"]
+        app.start_buzz(5)
+        self.c.post(f"/api/doses/{dose_id}/taken")
+        self._wait_idle(1)
+        self.assertFalse(app._buzzing)
+
+    def test_not_due_yet_no_beep(self):
+        self.c.post("/api/doses", json={"name": "A", "time": "09:00", "box": 1})
+        self.assertEqual(self.check(), [])
+        self.assertEqual(app.buzzer.ons, 0)
+
+    def test_old_due_dose_after_restart_does_not_beep(self):
+        self.c.post("/api/doses", json={"name": "A", "time": "06:00", "box": 1})  # due 2 h ago
+        self.assertEqual(self.check(), [])
+        self.assertEqual(app.buzzer.ons, 0)
+        self.assertEqual(self.check(), [])            # and remembered, not re-checked as new
+
+    def test_beeps_again_next_day(self):
+        dose_id = self.c.post("/api/doses", json={"name": "A", "time": "08:00", "box": 1}).get_json()["id"]
+        self.check(); app.stop_buzz(); self._wait_idle()
+        self.c.post(f"/api/doses/{dose_id}/taken")
+        at(2026, 12, 14, 8, 1)
+        self.assertEqual(len(self.check()), 1)
+
+    def test_test_button(self):
+        self.assertEqual(self.c.post("/api/buzzer/test").status_code, 204)
+        app.buzzer = None
+        r = self.c.post("/api/buzzer/test")
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("GPIO 21", r.get_json()["error"])
+        self.assertEqual(app.app.test_client().post("/api/buzzer/test").status_code, 401)
+
+    def test_no_buzzer_still_works(self):
+        app.buzzer = None
+        self.c.post("/api/doses", json={"name": "A", "time": "08:00", "box": 1})
+        self.assertEqual(len(self.check()), 1)        # marked, no crash
+        self.assertFalse(app.start_buzz())
 
 
 class Requirements(unittest.TestCase):

@@ -43,6 +43,12 @@ Alert settings (incl. the Telegram bot token) are in settings.json next to app.p
 ## LEDs
 LED_PINS at the top of app.py = BCM GPIO pin per box: box 1 (green) = GPIO 17, box 2 (blue) = GPIO 22 (2 boxes; doses in any other box are removed when the app starts).
 
+## Buzzer
+Active buzzer on GPIO 21 (physical pin 40; - leg to GND, e.g. pin 39). When a dose becomes due
+it beeps (beep-beep-beep, pause) for 10 s; Mark taken stops it early. Each dose beeps once per
+scheduled time; doses that were due more than 5 min ago (e.g. after a restart) don't beep.
+Test it: Alerts tab -> Test buzzer. Settings at the top of app.py: BUZZER_PIN, BUZZ_SECONDS, BUZZ_PATTERN.
+
 ## Robot code on the same Pi
 GET  http://localhost:5000/api/due               -> due doses, earliest first
 POST http://localhost:5000/api/doses/<id>/taken  -> mark delivered (204 = done, 404 = no such dose)

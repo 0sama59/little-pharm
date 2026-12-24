@@ -27,6 +27,11 @@ SETTINGS = Path(os.environ.get("PHARM_SETTINGS") or Path(__file__).with_name("se
 LED_PINS = {1: 17, 2: 22}
 BOXES = tuple(LED_PINS)  # the robot has 2 boxes
 
+# Active buzzer (one tone) that beeps when a dose becomes due. None = no buzzer.
+BUZZER_PIN = 21
+BUZZ_SECONDS = 10
+BUZZ_PATTERN = [(0.15, 0.1), (0.15, 0.1), (0.15, 0.5)]  # (on, off) seconds: beep-beep-beep, pause
+
 # Login. EDIT THIS: credentials and the key the robot sends in the X-Robot-Key header.
 USERNAME = "admin"
 PASSWORD = "coo2013"
@@ -197,6 +202,12 @@ def is_due(d):
     return slot is not None and (d.get("last_taken") or "") < slot
 
 
+def due_since(d):
+    """Date and time the dose became due (its latest scheduled time), or None."""
+    slot = last_slot(d)
+    return datetime.fromisoformat(f"{slot}T{d['time']}") if slot else None
+
+
 # ---------- LEDs ----------
 leds = {}
 try:
@@ -215,13 +226,89 @@ if LED is not None:
         except Exception as e:
             print(f"LED for box {box} (GPIO {pin}) disabled:", e)
 
+# ---------- buzzer ----------
+buzzer = None
+if LED is not None and BUZZER_PIN is not None:
+    try:
+        from gpiozero import Buzzer
+        buzzer = Buzzer(BUZZER_PIN)
+    except Exception as e:
+        print(f"Buzzer (GPIO {BUZZER_PIN}) disabled:", e)
+
+_buzz_stop = threading.Event()
+_buzz_lock = threading.Lock()
+_buzzing = False
+BUZZ_RECENT = timedelta(minutes=5)  # only beep for doses that became due in the last 5 minutes
+
+
+def _buzz(seconds):
+    global _buzzing
+    end = time.monotonic() + seconds
+    try:
+        while time.monotonic() < end and not _buzz_stop.is_set():
+            for on, off in BUZZ_PATTERN:
+                if _buzz_stop.is_set() or time.monotonic() >= end:
+                    break
+                buzzer.on()
+                _buzz_stop.wait(on)
+                buzzer.off()
+                _buzz_stop.wait(off)
+    except Exception as e:
+        print("Buzzer error:", e)
+    finally:
+        try:
+            buzzer.off()
+        except Exception:
+            pass
+        with _buzz_lock:
+            _buzzing = False
+
+
+def start_buzz(seconds=BUZZ_SECONDS):
+    """Beep for `seconds` in the background. Returns False if there is no buzzer."""
+    global _buzzing
+    if buzzer is None:
+        return False
+    with _buzz_lock:
+        if _buzzing:
+            return True  # already beeping
+        _buzzing = True
+    _buzz_stop.clear()
+    threading.Thread(target=_buzz, args=(seconds,), daemon=True).start()
+    return True
+
+
+def stop_buzz():
+    _buzz_stop.set()
+
+
+def check_buzz(due_doses):
+    """Beep once for each dose that just became due. Remembers which day was beeped for,
+    so each dose beeps once per scheduled time (a restart doesn't beep for old doses).
+    Must be called with `lock` held. Returns the doses that are newly due."""
+    now = datetime.now()
+    new = [d for d in due_doses if d.get("buzzed") != last_slot(d)]
+    if not new:
+        return []
+    doses = load()
+    for d in doses:
+        if any(n["id"] == d["id"] for n in new):
+            d["buzzed"] = last_slot(d)
+    save(doses)
+    recent = [d for d in new if now - due_since(d) <= BUZZ_RECENT]
+    if recent:
+        start_buzz()
+    return recent
+
 
 def led_loop():
     while True:
         # Keep the loop alive on errors (e.g. a corrupted doses.json), so LEDs don't freeze.
         try:
             with lock:
-                due_boxes = {d["box"] for d in load() if is_due(d)}
+                due = [d for d in load() if is_due(d)]
+                check_buzz(due)
+            due_boxes = {d["box"] for d in due}
             for box, led in leds.items():
                 led.on() if box in due_boxes else led.off()
         except Exception as e:
@@ -229,7 +316,8 @@ def led_loop():
         time.sleep(2)
 
 
-threading.Thread(target=led_loop, daemon=True).start()
+if not os.environ.get("PHARM_NO_LED_LOOP"):  # the tests call check_buzz() themselves
+    threading.Thread(target=led_loop, daemon=True).start()
 
 
 # ---------- caregiver alerts (Telegram) ----------
@@ -272,12 +360,6 @@ def telegram(token, method, payload=None):
 
 def send_telegram(token, chat_id, text):
     telegram(token, "sendMessage", {"chat_id": chat_id, "text": text})
-
-
-def due_since(d):
-    """Date and time the dose became due (its latest scheduled time), or None."""
-    slot = last_slot(d)
-    return datetime.fromisoformat(f"{slot}T{d['time']}") if slot else None
 
 
 def missed_message(d, slot):
@@ -422,6 +504,7 @@ def taken(dose_id):
         if slot:
             d["last_taken"] = slot
             save(doses)
+    stop_buzz()  # taken: stop beeping
     return "", 204
 
 
@@ -543,6 +626,13 @@ def test_alert():
         send_telegram(token, chat, "✅ Little Pharmacist: test message. Missed-dose alerts will arrive here.")
     except RuntimeError as e:
         return jsonify(error=str(e)), 502
+    return "", 204
+
+
+@app.post("/api/buzzer/test")
+def test_buzzer():
+    if not start_buzz(3):
+        return jsonify(error=f"No buzzer found on GPIO {BUZZER_PIN} (only works on the Pi)."), 503
     return "", 204
 
 
