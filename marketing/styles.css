@@ -72,8 +72,8 @@ h1 em { font-style:normal; color:var(--deep); }
 .phone b { color:var(--alert); font-weight:700; } .phone small { color:var(--soft); font-size:.9rem; }
 [data-state="missed"] .phone { visibility:visible; opacity:1; transform:none; }
 
-.panel { background:var(--ink); color:#fff; padding:18px max(var(--pad),calc((100vw - var(--max))/2)); display:flex; justify-content:space-between; align-items:center; gap:14px 32px; flex-wrap:wrap; }
-#caption { font-weight:600; font-size:1.15rem; line-height:1.4; flex:1 1 20em; min-height:1.4em; }
+.panel { background:var(--ink); color:#fff; padding:18px max(var(--pad),calc((100vw - var(--max))/2)); display:flex; align-items:center; gap:14px 32px; flex-wrap:wrap; }
+#caption { font-weight:600; font-size:1.15rem; line-height:1.4; flex:0 1 27em; min-height:1.4em; }
 .acts { display:flex; gap:10px; flex-wrap:wrap; }
 button { font:700 1rem/1 var(--text); padding:14px 22px; border-radius:99px; border:2px solid #fff; background:none; color:#fff; cursor:pointer; white-space:nowrap; transition:background .15s,color .15s; }
 button:hover:not(:disabled) { background:#fff; color:var(--ink); }
@@ -162,16 +162,18 @@ footer [lang=ar] { font-weight:700; font-size:1.2em; }
   .about,.why-grid,.cost,.status { grid-template-columns:minmax(0,1fr); }
   .stages { grid-template-columns:1fr 1fr; row-gap:48px; }
 }
+/* keep the demo buttons clear of the host's badge, fixed at the bottom right */
+@media (max-width:1150px) { .panel { padding-bottom:72px; } }
 @media (max-width:640px), (max-width:900px) and (orientation:portrait) {
   .stage { grid-template-columns:minmax(0,1fr); gap:0; } .pitch { padding:12px 0 8px; align-self:start; }
-  .room { --h:min(56vw,27vh); min-height:calc(var(--h) + 122px); }
+  .room { --h:min(56vw,27vh); min-height:calc(var(--h) + 96px); }
   .clock { left:0; top:auto; bottom:calc(var(--h) + 8px); grid-auto-flow:column; align-items:center; } .clock svg { height:56px; }
   .clock { transition:opacity .2s; } [data-state="missed"] .clock { opacity:0; }
   h1 { font-size:clamp(2.1rem,8.4vw,5.4rem); }
 }
 @media (max-width:640px) {
   body { font-size:1.0625rem; }
-  .panel { padding-block:16px 20px; } #caption { flex-basis:100%; min-height:2.8em; font-size:1.05rem; }
+  .panel { padding-block:16px 72px; } #caption { flex-basis:100%; min-height:2.8em; font-size:1.05rem; }
   .acts { gap:6px; flex-wrap:nowrap; } .acts button { padding-inline:18px; } .acts .quiet { padding-inline:8px; }
   .capsule { grid-template-columns:1fr; }
   .half { padding:48px 44px; text-align:center; } .half p { margin-inline:auto; }
@@ -181,6 +183,7 @@ footer [lang=ar] { font-weight:700; font-size:1.2em; }
   .calc { grid-template-columns:1fr; } .calc label,.calc input { grid-row:auto; } .calc input { margin-bottom:14px; }
   .founders li { grid-template-columns:1fr; }
 }
+@media (max-width:640px) and (max-height:780px) { .room { --h:min(56vw,21vh); } }
 @media (prefers-reduced-motion:reduce) {
   html { scroll-behavior:auto; }
   *,*::before,*::after { animation:none !important; transition:none !important; }
