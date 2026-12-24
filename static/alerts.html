@@ -53,6 +53,13 @@
   </section>
 
   <section class="card">
+    <h2>Buzzer</h2>
+    <p class="sub" style="margin:0 0 10px">Beeps for 10 seconds on the Pi when a medicine is due (stops early on Mark taken). Buzzer on GPIO 21.</p>
+    <button type="button" class="ghost" id="buzz">Test buzzer (3 s)</button>
+    <span id="buzzMsg" role="status" style="margin-left:8px"></span>
+  </section>
+
+  <section class="card">
     <h2>Set up once (about 3 minutes)</h2>
     <ol>
       <li>In Telegram, open <b>@BotFather</b>, send <code>/newbot</code>, pick a name. It replies with a <b>token</b>: paste it below.</li>
@@ -196,6 +203,14 @@ $('forget').onclick = () => {
   writeLocal(null); syncRemember();
   say('Forgotten on this device. The Pi still has its own copy.', true);
 };
+
+$('buzz').onclick = () => busy($('buzz'), async () => {
+  const m = $('buzzMsg'); m.textContent = '';
+  const r = await api('/api/buzzer/test', {method:'POST'});
+  if (!r) { m.textContent = "Can't reach the Pi."; m.style.color = 'var(--due)'; return; }
+  if (!r.ok) { m.textContent = await errorOf(r); m.style.color = 'var(--due)'; return; }
+  m.textContent = 'Beeping on the Pi…'; m.style.color = 'var(--ok)';
+});
 
 $('out').onclick = async () => { await fetch('/logout', {method:'POST'}); location = '/login'; };
 (async () => { const r = await api('/api/settings'); if (r && r.ok) show(await r.json()); })();
