@@ -59,7 +59,7 @@ if (!calm && 'IntersectionObserver' in window) {
 }
 
 /* ---------- one-year calculator ---------- */
-const PRICE = 199, PARTS = 127.5, PLAN = 5 * 12;
+const PRICE = 199, PARTS = 142.5, PLAN = 5 * 12;
 const usd = n => '$' + Math.round(n).toLocaleString('en-US');
 function calc() {
   const robots = +$('robots').value, residents = +$('residents').value, sales = robots * PRICE + residents * PLAN;
