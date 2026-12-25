@@ -484,6 +484,26 @@ class Requirements(unittest.TestCase):
         self.assertLessEqual(outside, reqs)
 
 
+class LoginKey(unittest.TestCase):
+    """.secret_key left damaged by a power cut during the first start must not block logins."""
+
+    def test_damaged_key_file_is_replaced(self):
+        f = TMP / "key_test"
+        for damaged in (None, b"", b"\0" * 64, b"\n", b"abc", b"\xff" * 64):
+            f.unlink(missing_ok=True)
+            if damaged is not None:
+                f.write_bytes(damaged)
+            key = app.load_secret(f)
+            self.assertRegex(key, r"^[0-9a-f]{64}$", damaged)
+            self.assertEqual(app.load_secret(f), key)  # saved: people stay logged in after a restart
+
+    def test_good_key_is_kept(self):
+        f = TMP / "key_test"
+        f.write_text("ab" * 32)
+        self.assertEqual(app.load_secret(f), "ab" * 32)
+        self.assertEqual(f.read_text(), "ab" * 32)
+
+
 class PiSetup(unittest.TestCase):
     """http://habba.local: the app also answers on a second port (80 on the Pi)."""
 
