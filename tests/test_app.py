@@ -4,10 +4,13 @@ Uses a throwaway doses file and a fake clock; never touches doses.json or the GP
 import json
 import os
 import re
+import socket
 import sys
 import tempfile
+import threading
 import time
 import unittest
+import urllib.request
 from datetime import date, datetime
 from pathlib import Path
 
@@ -479,6 +482,41 @@ class Requirements(unittest.TestCase):
         outside = top - set(sys.stdlib_module_names)
         self.assertEqual(outside, {"flask", "gpiozero"}, "app.py imports changed: update requirements.txt")
         self.assertLessEqual(outside, reqs)
+
+
+class PiSetup(unittest.TestCase):
+    """http://habba.local: the app also answers on a second port (80 on the Pi)."""
+
+    def test_extra_port_answers_and_a_busy_port_is_harmless(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        threading.Thread(target=app.serve, args=(port,), daemon=True).start()
+        url = f"http://127.0.0.1:{port}/login"
+        for _ in range(50):
+            try:
+                with urllib.request.urlopen(url, timeout=2) as r:
+                    self.assertEqual(r.status, 200)
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            self.fail("the extra port never answered")
+        if os.name != "nt":  # Windows lets two programs share a port
+            second = threading.Thread(target=app.serve, args=(port,), daemon=True)
+            second.start()
+            second.join(5)
+            self.assertFalse(second.is_alive())
+        with urllib.request.urlopen(url, timeout=2) as r:
+            self.assertEqual(r.status, 200)
+
+    def test_setup_script_fills_in_the_whole_service_file(self):
+        service = (ROOT / "pharmacist.service").read_text(encoding="utf-8")
+        script = (ROOT / "setup-pi.sh").read_text(encoding="utf-8")
+        blanks = set(re.findall(r"@[A-Z]+@", service))
+        self.assertEqual(blanks, {"@USER@", "@DIR@", "@PYTHON@"})
+        for b in blanks:
+            self.assertIn(f"s|{b}|", script)
 
 
 class MedicinesList(unittest.TestCase):

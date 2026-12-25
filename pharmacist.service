@@ -1,18 +1,20 @@
-# Auto-start on boot. On the Pi:
-#   sudo cp pharmacist.service /etc/systemd/system/
-#   (edit User= and the two paths if your folder or username differ)
-#   Using the venv from requirements.txt? Change ExecStart to:
-#   ExecStart=/home/pi/pharmacist-site/.venv/bin/python /home/pi/pharmacist-site/app.py
-#   sudo systemctl enable --now pharmacist
+# Starts the app when the Pi turns on, and restarts it if it stops.
+# Don't copy this by hand: setup-pi.sh fills in your username, folder and Python, then installs it.
 [Unit]
 Description=Little Pharmacist site
 After=network.target
 
 [Service]
-User=pi
-WorkingDirectory=/home/pi/pharmacist-site
-ExecStart=/usr/bin/python3 /home/pi/pharmacist-site/app.py
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart="@PYTHON@" "@DIR@/app.py"
+# Also answer on port 80, so the address needs no ":5000". Normal users may not open port 80;
+# this gives the app that one permission instead of running it as root.
+Environment=PHARM_EXTRA_PORT=80
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Environment=PYTHONUNBUFFERED=1
 Restart=always
+RestartSec=3
 
 [Install]
 WantedBy=multi-user.target
