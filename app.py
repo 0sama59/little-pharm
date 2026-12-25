@@ -657,5 +657,13 @@ def medicines():
     return send_from_directory("static", "medicines.html")
 
 
+def serve(port):
+    app.run(host="0.0.0.0", port=port, threaded=True)
+
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, threaded=True)
+    # pharmacist.service sets this to 80, so the address needs no ":5000". If that port
+    # can't be used, only this extra thread ends: port 5000 keeps working.
+    if os.environ.get("PHARM_EXTRA_PORT"):
+        threading.Thread(target=serve, args=(int(os.environ["PHARM_EXTRA_PORT"]),), daemon=True).start()
+    serve(5000)
