@@ -40,10 +40,21 @@ ROBOT_KEY = "change-me-robot-key"
 app = Flask(__name__, static_folder="static")
 lock = threading.Lock()
 
-_secret = Path(__file__).with_name(".secret_key")
-if not _secret.exists():
-    _secret.write_text(secrets.token_hex(32))
-app.secret_key = _secret.read_text()
+
+def load_secret(path):
+    """The key that signs logins, made on the first start. A power cut during that start can leave
+    the file empty or full of zero bytes; nobody could log in then, so make a new key instead."""
+    key = path.read_bytes().decode("ascii", "ignore").strip("\0 \r\n") if path.exists() else ""
+    if len(key) < 32:
+        key = secrets.token_hex(32)
+        with open(path, "w") as f:
+            f.write(key)
+            f.flush()
+            os.fsync(f.fileno())
+    return key
+
+
+app.secret_key = load_secret(Path(__file__).with_name(".secret_key"))
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
