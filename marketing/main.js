@@ -59,16 +59,16 @@ if (!calm && 'IntersectionObserver' in window) {
 }
 
 /* ---------- one-year calculator ---------- */
-const PRICE = 199, PARTS = 142.5, PLAN = 5 * 12;
+const PARTS = 142.5;   // parts for one robot, same as the table above
 const usd = n => '$' + Math.round(n).toLocaleString('en-US');
 function calc() {
-  const robots = +$('robots').value, residents = +$('residents').value, sales = robots * PRICE + residents * PLAN;
+  const robots = +$('robots').value, price = +$('price').value, sales = robots * price;
   $('robotsOut').textContent = robots.toLocaleString('en-US');
-  $('residentsOut').textContent = residents.toLocaleString('en-US');
+  $('priceOut').textContent = usd(price);
   $('revenue').textContent = usd(sales);
   $('left').textContent = usd(sales - robots * PARTS);
 }
-$('robots').oninput = $('residents').oninput = calc; calc();
+$('robots').oninput = $('price').oninput = calc; calc();
 
 document.querySelectorAll('.menu a').forEach(a => a.onclick = () => a.closest('details').open = false);
 play();
