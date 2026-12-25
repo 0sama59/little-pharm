@@ -4,151 +4,158 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard · Little Pharmacist</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
 <style>
-  :root { color-scheme:dark; --bg:#0f1715; --card:#17221f; --field:#0f1715; --ink:#e3eeeb; --muted:#93aaa4; --teal:#3fb39c; --btn:#14806d; --line:#2a3a36; --due:#ff7a5c;
-          --b1:#4ade80; --b2:#60a5fa; }   /* match the real boxes: box 1 green, box 2 blue */
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
-  .wrap { max-width:960px; margin:0 auto; padding:24px 16px 48px; }
-  h1 { margin:0; font-size:1.6rem; }
-  h2 { font-size:1.1rem; margin:0 0 10px; }
-  .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:24px; }
-  nav { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
-  nav a { color:var(--muted); text-decoration:none; padding:8px 12px; border-radius:6px; }
-  nav a:hover { color:var(--ink); background:var(--card); }
-  nav a[aria-current] { color:var(--ink); background:var(--card); border:1px solid var(--line); }
-  button { padding:10px 16px; border:0; border-radius:6px; background:var(--btn); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
-  button.ghost { background:transparent; color:var(--teal); border:1px solid var(--teal); }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
-  label { display:block; font-size:.9rem; margin-bottom:4px; }
-  input, select { width:100%; padding:10px; border:1px solid var(--line); border-radius:6px; font:inherit; background:var(--field); color:var(--ink); }
-  :focus-visible { outline:2px solid var(--teal); outline-offset:2px; }
+  .cols { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; align-items:start; }
+
+  /* one medicine: box number, name + time, buttons */
+  .item { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; padding:12px 0; border-top:1px solid var(--line); }
+  .item:first-child { border-top:0; }
+  .item:last-child { padding-bottom:0; }
+  .boxno { flex:none; width:36px; height:36px; border-radius:9px; display:grid; place-items:center; color:#0c1a16; font-weight:800; }
+  .b1 { background:var(--b1); } .b2 { background:var(--b2); }
+  .item .what { flex:1 1 130px; min-width:0; }
+  .item .n { font-weight:600; font-size:1.05rem; line-height:1.3; overflow-wrap:anywhere; }
+  .item .t { color:var(--muted); font-size:.9rem; font-variant-numeric:tabular-nums; }
+  .item.due .t { color:var(--due); }
+  .item.taken .boxno { opacity:.45; }
+  .item.taken .n { color:var(--muted); }
+  .item.taken .t { color:var(--ok); }
+
+  .due-card { margin-bottom:16px; }
+  .due-card.on { background:var(--due-bg); border-color:var(--due); }
+  .due-card.on .item { border-color:#51332b; }
+  .due-card.on h2 + p { margin-bottom:4px; }
 
   /* calendar */
-  .cal-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
-  .cal-head h2 { margin:0; font-size:1.2rem; }
-  .cal-head button { padding:6px 14px; }
-  .grid { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; }
-  .wd { text-align:center; color:var(--muted); font-size:.8rem; padding-bottom:4px; }
-  .day { min-height:72px; border:1px solid var(--line); border-radius:8px; padding:6px; background:var(--field); color:var(--ink);
-         text-align:left; font-weight:400; display:flex; flex-direction:column; gap:4px; cursor:pointer; }
+  .cal-head { display:flex; align-items:center; gap:8px; margin-bottom:14px; }
+  .cal-head h2 { flex:1; }
+  .cal-head button { min-width:44px; padding:6px 12px; }
+  .grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; }
+  .wd { text-align:center; color:var(--muted); font-size:.8rem; padding-bottom:2px; }
+  .day { min-height:62px; border:1px solid transparent; border-radius:8px; padding:5px 6px; background:var(--field); color:var(--muted);
+         font-weight:400; display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:4px; }
   .day.blank { visibility:hidden; }
-  .day .num { font-size:.85rem; font-variant-numeric:tabular-nums; }
-  .day.has { background:#1d3a33; border-color:var(--teal); }
-  .day.today .num { background:var(--teal); color:#0f1715; border-radius:999px; padding:0 7px; align-self:flex-start; font-weight:700; }
-  .day.sel { outline:2px solid var(--ink); }
-  .dots { display:flex; gap:3px; flex-wrap:wrap; }
+  .day:hover { background:var(--raise); }
+  .day.has { background:var(--raise); color:var(--ink); }
+  .day.has:hover { background:#283933; }
+  .day .num { font-size:.9rem; line-height:1.5; min-width:1.5em; text-align:center; font-variant-numeric:tabular-nums; }
+  .day.today .num { background:var(--teal); color:#0c1a16; border-radius:999px; font-weight:700; }
+  .day[aria-pressed="true"] { border-color:var(--ink); }
+  .dots { display:flex; gap:3px; flex-wrap:wrap; align-items:center; min-height:9px; }
   .dot { width:9px; height:9px; border-radius:50%; }
-  .b1 { background:var(--b1); } .b2 { background:var(--b2); }
+  .more { font-size:.7rem; line-height:9px; color:var(--muted); }
+  .legend { display:flex; gap:6px 16px; color:var(--muted); font-size:.85rem; margin-top:12px; flex-wrap:wrap; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .dayview { border-top:1px solid var(--line); margin-top:18px; padding-top:18px; }
 
   /* medicine name dropdown */
   .combo { position:relative; }
   #medList { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:10; margin:0; padding:4px; list-style:none;
-             background:var(--card); border:1px solid var(--teal); border-radius:8px; max-height:260px; overflow-y:auto;
-             box-shadow:0 8px 24px rgba(0,0,0,.45); }
-  #medList[hidden] { display:none; }
-  #medList li { padding:8px 10px; border-radius:6px; cursor:pointer; display:flex; justify-content:space-between; gap:10px; align-items:baseline; }
-  #medList li .cat { color:var(--muted); font-size:.8rem; text-align:right; }
-  #medList li[aria-selected="true"], #medList li:hover { background:#1d3a33; }
-  #medList li.none { color:var(--muted); cursor:default; background:none; font-size:.9rem; }
-  .legend { display:flex; gap:14px; color:var(--muted); font-size:.85rem; margin-top:10px; flex-wrap:wrap; }
-  .legend span { display:inline-flex; align-items:center; gap:5px; }
-  @media (max-width:600px){ .day { min-height:48px; padding:4px; } }
+             background:var(--raise); border:1px solid var(--edge); border-radius:10px; max-height:280px; overflow-y:auto;
+             box-shadow:0 10px 28px rgba(0,0,0,.5); }
+  #medList li { padding:9px 10px; border-radius:7px; cursor:pointer; line-height:1.3; }
+  #medList li .cat { display:block; color:var(--muted); font-size:.8rem; }
+  #medList li[aria-selected="true"], #medList li[role="option"]:hover { background:#31463f; }
+  #medList li.none { color:var(--muted); cursor:default; font-size:.9rem; }
 
-  .cols { display:grid; grid-template-columns:1fr 320px; gap:16px; margin-top:16px; }
-  @media (max-width:800px){ .cols { grid-template-columns:1fr; } }
-  .item { display:flex; gap:8px; align-items:center; padding:6px 0; border-top:1px solid var(--line); }
-  .item:first-of-type { border-top:0; }
-  .item .t { font-weight:600; font-variant-numeric:tabular-nums; }
-  .item .n { flex:1; word-break:break-word; }
-  .item.taken .n { text-decoration:line-through; color:var(--muted); }
-  .empty { color:var(--muted); font-size:.9rem; font-weight:400; }
-  .due-card { border:2px solid var(--due); margin-bottom:16px; }
-  .item.due .t, .item.due .n { color:var(--due); }
-  .item button { padding:6px 10px; font-size:.85rem; }
-  button.del { background:transparent; color:var(--muted); }
+  /* box and weekday pickers */
+  .pick { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .pick label, .wdays label { position:relative; margin:0; border:1px solid var(--edge); border-radius:8px; cursor:pointer; background:var(--field); }
+  .pick label { display:flex; align-items:center; gap:10px; padding:8px 10px; min-height:46px; }
+  .pick .boxno { width:26px; height:26px; border-radius:7px; font-size:.9rem; }
+  .pick input, .wdays input { position:absolute; opacity:0; width:1px; height:1px; }
+  .pick label:has(input[value="1"]:checked) { border-color:var(--b1); box-shadow:inset 0 0 0 1px var(--b1); background:var(--raise); }
+  .pick label:has(input[value="2"]:checked) { border-color:var(--b2); box-shadow:inset 0 0 0 1px var(--b2); background:var(--raise); }
+  .wdays { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+  .wdays label { text-align:center; font-size:.8rem; padding:11px 0; }
+  .wdays label:has(:checked) { background:var(--teal); color:#0c1a16; border-color:var(--teal); font-weight:700; }
+  .pick label:has(:focus-visible), .wdays label:has(:focus-visible) { outline:2px solid var(--teal); outline-offset:2px; }
 
-  form { display:grid; gap:12px; }
-  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  fieldset { border:0; padding:0; margin:0; }
-  .wdays { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
-  .wdays label { margin:0; text-align:center; font-size:.8rem; border:1px solid var(--line); border-radius:6px; padding:6px 0; cursor:pointer; }
-  .wdays input { position:absolute; opacity:0; width:1px; height:1px; }
-  .wdays input:checked + span { color:#0f1715; }
-  .wdays label:has(input:checked) { background:var(--teal); color:#0f1715; border-color:var(--teal); font-weight:700; }
-  .wdays label:has(input:focus-visible) { outline:2px solid var(--teal); outline-offset:2px; }
-  #msg { min-height:1.5em; color:var(--due); margin:0; }
-  .hide { display:none; }
-  .net { background:#3a1d17; border:1px solid var(--due); color:var(--due); border-radius:8px; padding:10px 14px; margin:0 0 16px; }
-  .net[hidden], .due-card[hidden] { display:none; }
-  button:disabled { opacity:.5; cursor:default; }
+  @media (max-width:900px) { .cols { grid-template-columns:minmax(0,1fr); } }
+  @media (max-width:640px) {
+    .day { min-height:52px; padding:4px; }
+    .grid { gap:4px; }
+    .item.due .what { flex-basis:calc(100% - 50px); }   /* buttons on their own row, thumb-sized */
+    .item.due .taken-btn { flex:1; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header class="top"><h1>Little Pharmacist</h1>
-    <nav><a href="/dashboard" aria-current="page">Dashboard</a><a href="/medicines">Medicines</a><a href="/alerts">Alerts</a><button class="ghost" id="out">Log out</button></nav></header>
+  <header class="top">
+    <h1 class="brand"><img src="/static/favicon.svg" alt="">Little Pharmacist</h1>
+    <nav aria-label="Pages"><a href="/dashboard" aria-current="page">Dashboard</a><a href="/medicines">Medicines</a><a href="/alerts">Alerts</a></nav>
+    <button class="quiet" id="out">Log out</button>
+  </header>
 
-  <p class="net" id="net" role="alert" hidden>Can't reach the Pi right now. Retrying…</p>
+  <p class="net" id="net" role="alert" hidden>Can't reach the Pi right now. Trying again…</p>
 
   <section class="card due-card" id="dueCard" aria-live="polite" hidden>
-    <h2>Due now <span class="empty">(box LED is on until marked taken)</span></h2>
+    <h2 id="dueTitle"></h2>
+    <p class="muted small" id="dueNote"></p>
     <div id="dueList"></div>
   </section>
 
-  <section class="card" aria-labelledby="month">
-    <div class="cal-head">
-      <button class="ghost" id="prev" aria-label="Previous month">‹</button>
-      <h2 id="month"></h2>
-      <button class="ghost" id="next" aria-label="Next month">›</button>
-    </div>
-    <div class="grid" id="cal"></div>
-    <div class="legend"><span><i class="dot b1"></i>Box 1 (green)</span><span><i class="dot b2"></i>Box 2 (blue)</span><span>Colored day = medicine scheduled</span></div>
-  </section>
-
   <div class="cols">
-    <section class="card" aria-live="polite">
-      <h2 id="dayTitle">Pick a day</h2>
-      <div id="dayList" class="empty">Click a day on the calendar to see its medicines.</div>
+    <section class="card" aria-labelledby="month">
+      <div class="cal-head">
+        <h2 id="month" aria-live="polite"></h2>
+        <button class="ghost" id="now" hidden>Today</button>
+        <button class="ghost" id="prev" aria-label="Previous month">‹</button>
+        <button class="ghost" id="next" aria-label="Next month">›</button>
+      </div>
+      <div class="grid" id="cal"></div>
+      <div class="legend"><span><i class="dot b1"></i>Box 1 (green)</span><span><i class="dot b2"></i>Box 2 (blue)</span></div>
+      <div class="dayview" aria-live="polite">
+        <h2 id="dayTitle"></h2>
+        <div id="dayList"></div>
+      </div>
     </section>
 
     <section class="card">
-      <h2>Schedule a medicine</h2>
-      <form id="f">
+      <h2 style="margin-bottom:16px">Schedule a medicine</h2>
+      <form id="f" class="stack">
         <div class="combo"><label for="name">Medicine name</label>
           <input id="name" maxlength="40" required autocomplete="off" role="combobox" aria-expanded="false"
                  aria-controls="medList" aria-autocomplete="list" placeholder="Start typing, e.g. amox">
           <ul id="medList" role="listbox" aria-label="Matching medicines" hidden></ul></div>
-        <div class="two">
-          <div><label for="time">Time</label><input id="time" type="time" required></div>
-          <div><label for="box">Box</label><select id="box"><option value="1">1 (green)</option><option value="2">2 (blue)</option></select></div>
-        </div>
+        <div><label for="time">Time</label><input id="time" type="time" required></div>
+        <fieldset><legend>Box</legend>
+          <div class="pick">
+            <label><input type="radio" name="box" value="1" checked><span class="boxno b1">1</span>Green</label>
+            <label><input type="radio" name="box" value="2"><span class="boxno b2">2</span>Blue</label>
+          </div></fieldset>
         <div><label for="type">Repeat</label>
           <select id="type">
             <option value="daily">Every day</option>
-            <option value="weeks">Every N weeks on chosen days</option>
-            <option value="days">Every N days</option>
-            <option value="once">Once</option>
+            <option value="weeks">On chosen weekdays</option>
+            <option value="days">Every few days</option>
+            <option value="once">Just once</option>
           </select></div>
-        <div id="everyRow" class="hide"><label for="every" id="everyLabel">Every how many weeks?</label><input id="every" type="number" min="1" max="52" value="1"></div>
-        <fieldset id="daysRow" class="hide"><legend style="font-size:.9rem;margin-bottom:4px">On these days</legend>
+        <fieldset id="daysRow" hidden><legend>On these days</legend>
           <div class="wdays" id="wdays"></div></fieldset>
+        <div id="everyRow" hidden><label for="every" id="everyLabel"></label><input id="every" type="number" min="1" max="52" value="1">
+          <p class="hint" id="everyHint"></p></div>
         <div><label for="start" id="startLabel">Starting from</label><input id="start" type="date" required></div>
         <button type="submit">Add to schedule</button>
-        <p id="msg" role="alert"></p>
+        <p id="msg" class="msg" role="alert"></p>
       </form>
     </section>
   </div>
 </div>
+<script src="/static/app.js"></script>
 <script>
 const WD = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-const $ = id => document.getElementById(id);
-function esc(s){ return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const COLOR = {1:'green', 2:'blue'};
 function iso(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function toDate(ds){ const [y, m, d] = ds.split('-').map(Number); return new Date(y, m-1, d); }
 
 const todayIso = () => iso(new Date());   // fresh each time: the page may stay open for days
 const start0 = new Date();
 let year = start0.getFullYear(), month = start0.getMonth(), data = {}, selected = todayIso(), monthSeq = 0;
+let shownToday = todayIso(), shownDue = null;
 
 // All calls to the Pi go through here: handles "logged out" and "Pi not reachable".
 async function api(url, opts) {
@@ -163,87 +170,138 @@ async function api(url, opts) {
   }
 }
 
+function dotsHtml(list) {
+  const show = list.length > 4 ? 3 : 4;
+  return list.slice(0, show).map(d => '<i class="dot b' + d.box + '"></i>').join('') +
+    (list.length > show ? '<span class="more">+' + (list.length - show) + '</span>' : '');
+}
+
 async function loadMonth() {
-  const key = year + '-' + String(month+1).padStart(2,'0'), my = ++monthSeq;
-  const r = await api('/api/calendar?month=' + key);
-  if (!r || !r.ok || my !== monthSeq) return;      // failed, or a newer month was asked for meanwhile
-  data = await r.json();
-  $('month').textContent = new Date(year, month, 1).toLocaleDateString(undefined, {month:'long', year:'numeric'});
+  const y = year, mo = month, my = ++monthSeq;
+  const r = await api('/api/calendar?month=' + y + '-' + String(mo+1).padStart(2,'0'));
+  if (!r || !r.ok) return;
+  const got = await r.json();
+  if (my !== monthSeq) return;                     // a newer month was asked for meanwhile
+  data = got;
+  const hadFocus = document.activeElement && document.activeElement.dataset.day;
+  $('month').textContent = new Date(y, mo, 1).toLocaleDateString(undefined, {month:'long', year:'numeric'});
+  $('now').hidden = todayIso().slice(0, 7) === iso(new Date(y, mo, 1)).slice(0, 7);
   const cal = $('cal'); cal.innerHTML = '';
   WD.forEach(w => { const e = document.createElement('div'); e.className = 'wd'; e.textContent = w; cal.appendChild(e); });
-  const lead = (new Date(year, month, 1).getDay() + 6) % 7;   // Monday first
+  const lead = (new Date(y, mo, 1).getDay() + 6) % 7;   // Monday first
   for (let i = 0; i < lead; i++) { const b = document.createElement('div'); b.className = 'day blank'; cal.appendChild(b); }
-  const days = new Date(year, month+1, 0).getDate();
+  const days = new Date(y, mo+1, 0).getDate();
   for (let n = 1; n <= days; n++) {
-    const ds = iso(new Date(year, month, n)), list = data[ds] || [];
+    const when = new Date(y, mo, n), ds = iso(when), list = data[ds] || [];
     const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'day' + (list.length ? ' has' : '') + (ds === todayIso() ? ' today' : '') + (ds === selected ? ' sel' : '');
+    b.type = 'button'; b.dataset.day = ds;
+    b.className = 'day' + (list.length ? ' has' : '') + (ds === todayIso() ? ' today' : '');
     if (ds === todayIso()) b.setAttribute('aria-current', 'date');
-    b.setAttribute('aria-label', ds + (list.length ? ', ' + list.length + ' medicine' + (list.length > 1 ? 's' : '') : ''));
-    b.innerHTML = '<span class="num">' + n + '</span><span class="dots">' +
-      list.map(d => '<i class="dot b' + d.box + '"></i>').join('') + '</span>';
-    b.onclick = () => { selected = ds; loadMonth(); };
+    b.setAttribute('aria-pressed', ds === selected);
+    b.setAttribute('aria-label', when.toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'}) +
+      (list.length ? ', ' + list.length + ' medicine' + (list.length > 1 ? 's' : '') : ''));
+    b.innerHTML = '<span class="num">' + n + '</span><span class="dots">' + dotsHtml(list) + '</span>';
+    b.onclick = () => select(ds);
     cal.appendChild(b);
+    if (hadFocus === ds) b.focus();                // keep the keyboard where it was
   }
   showDay();
 }
 
-function showDay() {
-  const list = data[selected];
-  const [y, m, d] = selected.split('-').map(Number);
-  if (y !== year || m-1 !== month) {   // selected day is in another month: clear the old list too
-    $('dayTitle').textContent = 'Pick a day';
-    $('dayList').className = 'empty';
-    $('dayList').textContent = 'Click a day on the calendar to see its medicines.';
-    return;
-  }
-  $('dayTitle').textContent = new Date(y, m-1, d).toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'});
-  $('dayList').className = list && list.length ? '' : 'empty';
-  $('dayList').innerHTML = '';
-  if (!list || !list.length) { $('dayList').textContent = 'No medicine on this day.'; return; }
-  list.forEach(x => $('dayList').appendChild(itemRow(x, x.taken ? ' · taken' : '')));
+function select(ds) {
+  selected = ds;
+  $('cal').querySelectorAll('[data-day]').forEach(b => b.setAttribute('aria-pressed', b.dataset.day === ds));
+  showDay();
 }
 
-// One dose row: dot, time, name, box, Mark taken (if due) and Delete.
-function itemRow(x, note) {
+function showDay() {
+  const day = toDate(selected), box = $('dayList');
+  box.innerHTML = '';
+  const empty = text => { const p = document.createElement('p'); p.className = 'muted'; p.style.marginTop = '4px'; p.textContent = text; box.appendChild(p); };
+  if (day.getFullYear() !== year || day.getMonth() !== month) {   // selected day is in another month
+    $('dayTitle').textContent = 'Pick a day';
+    empty('Choose a day above to see its medicines.');
+    return;
+  }
+  $('dayTitle').textContent = (selected === todayIso() ? 'Today, ' : '') +
+    day.toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'});
+  const list = data[selected] || [];
+  if (!list.length) { empty('No medicine on this day.'); return; }
+  list.forEach(x => box.appendChild(itemRow(x, clock(x.time) + (x.taken ? ', taken' : x.due ? ', not taken yet' : ''), true)));
+}
+
+// "Due at 8:30 PM", or the day too when it was missed on an earlier day.
+function dueText(d) {
+  if (!d.due_on || d.due_on === todayIso()) return 'Due at ' + clock(d.time);
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  const day = d.due_on === iso(y) ? 'yesterday'
+    : toDate(d.due_on).toLocaleDateString(undefined, {weekday:'short', day:'numeric', month:'short'});
+  return 'Missed ' + day + ' at ' + clock(d.time);
+}
+
+// One medicine: box number, name, time, Mark taken (if due) and Delete (day list only).
+function itemRow(x, note, canDelete) {
   const r = document.createElement('div');
   r.className = 'item' + (x.taken ? ' taken' : '') + (x.due ? ' due' : '');
-  r.innerHTML = '<i class="dot b' + x.box + '"></i><span class="t">' + x.time + '</span><span class="n">' + esc(x.name) +
-    '</span><span class="empty">Box ' + x.box + note + '</span>';
+  r.innerHTML = '<span class="boxno b' + x.box + '"><span class="vh">Box </span>' + x.box + '</span>' +
+    '<div class="what"><div class="n">' + esc(x.name) + '</div><div class="t">' + esc(note) + '</div></div>';
   if (x.due) {
-    const t = document.createElement('button'); t.className = 'ghost'; t.textContent = 'Mark taken';
+    const t = document.createElement('button'); t.className = 'taken-btn' + (canDelete ? ' ghost' : ''); t.textContent = 'Mark taken';
+    t.setAttribute('aria-label', 'Mark ' + x.name + ' taken');
     t.onclick = async () => {
       t.disabled = true;
-      await api('/api/doses/' + x.id + '/taken', {method:'POST'});
+      const res = await api('/api/doses/' + x.id + '/taken', {method:'POST'});
+      if (res && res.ok) toast(x.name + ' marked taken');
+      else { t.disabled = false; toast('Not saved. Please try again.'); }
       refresh();
     };
     r.appendChild(t);
   }
-  const del = document.createElement('button'); del.className = 'del'; del.textContent = 'Delete';
-  del.setAttribute('aria-label', 'Delete ' + x.name + ' from the schedule');
-  del.onclick = async () => {
-    if (!confirm('Delete ' + x.name + ' (box ' + x.box + ') from the schedule? This removes it on all days.')) return;
-    del.disabled = true;
-    await api('/api/doses/' + x.id, {method:'DELETE'});
-    refresh();
-  };
-  r.appendChild(del);
+  if (canDelete) {
+    const del = document.createElement('button'); del.className = 'quiet'; del.textContent = 'Delete';
+    del.setAttribute('aria-label', 'Delete ' + x.name + ' from the schedule');
+    del.onclick = async () => {
+      if (!await ask('Delete ' + x.name + '?', 'This removes the ' + clock(x.time) + ' dose in box ' + x.box + ' from every day, not only this one.', 'Delete')) return;
+      del.disabled = true;
+      const res = await api('/api/doses/' + x.id, {method:'DELETE'});
+      if (res && res.ok) toast(x.name + ' deleted');
+      else { del.disabled = false; toast('Not deleted. Please try again.'); }
+      refresh();
+    };
+    r.appendChild(del);
+  }
   return r;
 }
 
 async function loadDue() {
+  const wasDown = !$('net').hidden;
   const r = await api('/api/doses');
   if (!r || !r.ok) return;
-  const due = (await r.json()).filter(d => d.due);
-  $('dueCard').hidden = !due.length;
-  $('dueList').innerHTML = '';
-  due.forEach(d => $('dueList').appendChild(itemRow(d, d.caregiver_alerted ? ' · caregiver alerted' : '')));
+  const all = await r.json(), due = all.filter(d => d.due), key = JSON.stringify([due, !all.length, todayIso()]);
+  if (key !== shownDue) {                          // redraw only on a change, so buttons don't jump while in use
+    const first = shownDue === null;
+    shownDue = key;
+    $('dueCard').hidden = false;
+    $('dueCard').classList.toggle('on', due.length > 0);
+    $('dueTitle').textContent = due.length ? 'Due now: ' + due.length + ' medicine' + (due.length === 1 ? '' : 's')
+      : all.length ? 'Nothing due right now' : 'No medicines scheduled yet';
+    $('dueNote').textContent = due.length ? 'The box light stays on until you press Mark taken.'
+      : all.length ? 'When a medicine is due, it shows here and its box lights up.' : 'Add the first one with the form on this page.';
+    $('dueList').innerHTML = '';
+    due.forEach(d => $('dueList').appendChild(itemRow(d, dueText(d) + (d.caregiver_alerted ? ', caregiver alerted' : ''), false)));
+    if (!first) loadMonth();                       // the day list shows what is due too
+  } else if (wasDown) loadMonth();                 // the Pi is back: catch up
+  if (shownToday !== todayIso()) {                 // midnight passed with the page open
+    if (selected === shownToday) { selected = todayIso(); const n = new Date(); year = n.getFullYear(); month = n.getMonth(); }
+    shownToday = todayIso();
+    loadMonth();
+  }
 }
 function refresh() { loadDue(); loadMonth(); }
 
 $('prev').onclick = () => { if (--month < 0) { month = 11; year--; } loadMonth(); };
 $('next').onclick = () => { if (++month > 11) { month = 0; year++; } loadMonth(); };
+$('now').onclick = () => { const n = new Date(); year = n.getFullYear(); month = n.getMonth(); selected = todayIso(); loadMonth(); $('next').focus(); };
 
 // ----- schedule form -----
 WD.forEach((w, i) => {
@@ -257,16 +315,17 @@ function syncForm() {
   // Switching to "weeks" with no day ticked: tick the start date's weekday as a sensible default.
   const boxes = [...$('wdays').querySelectorAll('input')];
   if (t === 'weeks' && !boxes.some(c => c.checked) && $('start').value) {
-    const [y, m, d] = $('start').value.split('-').map(Number);
-    boxes[(new Date(y, m-1, d).getDay() + 6) % 7].checked = true;
+    boxes[(toDate($('start').value).getDay() + 6) % 7].checked = true;
   }
-  $('everyRow').classList.toggle('hide', t !== 'weeks' && t !== 'days');
-  $('daysRow').classList.toggle('hide', t !== 'weeks');
+  $('everyRow').hidden = t !== 'weeks' && t !== 'days';
+  $('daysRow').hidden = t !== 'weeks';
   $('everyLabel').textContent = t === 'weeks' ? 'Every how many weeks?' : 'Every how many days?';
+  $('everyHint').textContent = t === 'weeks' ? '1 = every week, 2 = every other week' : '2 = every other day';
   $('every').max = t === 'weeks' ? 52 : 365;
   $('startLabel').textContent = t === 'once' ? 'On date' : 'Starting from';
 }
-$('type').onchange = syncForm; syncForm();
+$('type').onchange = () => { $('every').value = $('type').value === 'days' ? 2 : 1; syncForm(); };
+syncForm();
 
 $('f').addEventListener('submit', async e => {
   e.preventDefault(); $('msg').textContent = '';
@@ -278,7 +337,7 @@ $('f').addEventListener('submit', async e => {
   btn.disabled = true; btn.textContent = 'Saving…';
   try {
     const res = await api('/api/doses', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({name:$('name').value, time:$('time').value, box:$('box').value, start:$('start').value, repeat})});
+      body: JSON.stringify({name:$('name').value, time:$('time').value, box:e.target.elements.box.value, start:$('start').value, repeat})});
     if (!res) { $('msg').textContent = 'Could not reach the Pi. Nothing was saved.'; return; }
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
@@ -286,6 +345,7 @@ $('f').addEventListener('submit', async e => {
       return;
     }
     const start = $('start').value;
+    toast($('name').value.trim() + ' added at ' + clock($('time').value));
     e.target.reset(); $('start').value = todayIso(); syncForm();
     const [y, m] = start.split('-').map(Number); year = y; month = m-1; selected = start;
     refresh();
@@ -343,7 +403,6 @@ nameIn.addEventListener('keydown', e => {
   else if (e.key === 'Escape' && !medList.hidden) { e.preventDefault(); closeList(); }
 });
 
-$('out').onclick = async () => { await fetch('/logout', {method:'POST'}); location = '/login'; };
 refresh();
 setInterval(loadDue, 5000);   // a dose becoming due shows up without reloading
 </script>

@@ -3,6 +3,7 @@
 Uses a throwaway doses file and a fake clock; never touches doses.json or the GPIO pins."""
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -189,10 +190,25 @@ class Api(unittest.TestCase):
         self.assertEqual(len(json.loads(app.DATA.read_text())), 1)
 
     def test_pages(self):
-        for p in ("/dashboard", "/medicines", "/static/medicines.json", "/static/medicines-db.js"):
+        for p in ("/dashboard", "/medicines", "/alerts", "/static/medicines.json", "/static/medicines-db.js"):
             with self.c.get(p) as r:
                 self.assertEqual(r.status_code, 200, p)
         self.assertEqual(self.c.get("/").headers["Location"], "/dashboard")
+
+    def test_files_used_by_pages_exist(self):
+        """Every /static file a page asks for is there, also before logging in (the login page needs it)."""
+        for page in (ROOT / "static").glob("*.html"):
+            files = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.read_text(encoding="utf-8"))
+            self.assertIn("/static/app.css", files, page.name)
+            for f in files:
+                with app.app.test_client().get(f) as r:
+                    self.assertEqual(r.status_code, 200, f"{page.name}: {f}")
+
+    def test_due_dose_says_which_day_it_is_from(self):
+        self.add(time="23:00")
+        self.assertIsNone(self.c.get("/api/doses").get_json()[0]["due_on"])
+        at(2026, 12, 14, 3, 0)  # the next night: still due, from the day before
+        self.assertEqual(self.c.get("/api/doses").get_json()[0]["due_on"], "2026-12-13")
 
 
 TOKEN = "123456789:AAEabcdefghijklmnopqrstuvwxyz0123456"
