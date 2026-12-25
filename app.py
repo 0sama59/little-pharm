@@ -412,6 +412,7 @@ if not os.environ.get("PHARM_NO_ALERT_LOOP"):  # the tests call check_missed() t
 def view(d):
     due_now = is_due(d)
     return {**d, "due": due_now, "taken_today": d.get("last_taken") == today(),
+            "due_on": last_slot(d) if due_now else None,  # the day it was missed, if not today
             "caregiver_alerted": due_now and d.get("alerted") == last_slot(d)}
 
 
