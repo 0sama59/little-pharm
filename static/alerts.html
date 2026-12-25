@@ -4,99 +4,93 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alerts · Little Pharmacist</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
 <style>
-  :root { color-scheme:dark; --bg:#0f1715; --card:#17221f; --field:#0f1715; --ink:#e3eeeb; --muted:#93aaa4; --teal:#3fb39c; --btn:#14806d; --line:#2a3a36; --due:#ff7a5c; --ok:#5fd39a; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
-  .wrap { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
-  h1 { margin:0; font-size:1.6rem; }
-  h2 { font-size:1.1rem; margin:0 0 6px; }
-  .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:24px; }
-  nav { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
-  nav a { color:var(--muted); text-decoration:none; padding:8px 12px; border-radius:6px; }
-  nav a:hover { color:var(--ink); background:var(--card); }
-  nav a[aria-current] { color:var(--ink); background:var(--card); border:1px solid var(--line); }
-  button { padding:10px 16px; border:0; border-radius:6px; background:var(--btn); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
-  button.ghost { background:transparent; color:var(--teal); border:1px solid var(--teal); }
-  button:disabled { opacity:.5; cursor:default; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
-  label { display:block; font-size:.9rem; margin-bottom:4px; }
-  input, select { width:100%; padding:10px; border:1px solid var(--line); border-radius:6px; font:inherit; background:var(--field); color:var(--ink); }
-  :focus-visible { outline:2px solid var(--teal); outline-offset:2px; }
-  .sub, .hint { color:var(--muted); }
-  .hint { font-size:.85rem; margin:4px 0 0; }
-  ol { margin:8px 0 0; padding-left:20px; color:var(--muted); }
-  ol li { margin:4px 0; }
+  .head { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  .status { padding:2px 12px; border-radius:999px; font-size:.85rem; font-weight:700; background:var(--raise); color:var(--muted); }
+  .status.on { background:#173d2c; color:var(--ok); }
+  details { border:1px solid var(--line); border-radius:10px; margin:16px 0 20px; }
+  summary { padding:12px 14px; cursor:pointer; font-weight:600; border-radius:10px; }
+  ol { margin:0; padding:0 16px 14px 34px; color:var(--muted); }
+  ol li { margin:6px 0; }
   ol b, code { color:var(--ink); }
-  form { display:grid; gap:14px; }
-  .row { display:flex; gap:8px; align-items:flex-end; }
-  .row > div { flex:1; }
-  .switch { display:flex; align-items:center; gap:10px; cursor:pointer; }
-  .switch input { width:20px; height:20px; accent-color:var(--teal); }
-  .actions { display:flex; gap:8px; flex-wrap:wrap; }
-  #msg { min-height:1.5em; margin:0; }
-  #msg.err { color:var(--due); } #msg.ok { color:var(--ok); }
-  .status { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.85rem; font-weight:600; }
-  .status.on { background:#173d2c; color:var(--ok); } .status.off { background:#2a2a2a; color:var(--muted); }
-  #chats { display:grid; gap:6px; margin-top:6px; }
-  #chats button { text-align:left; }
+  .row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; }
+  #minutes { max-width:140px; }
+  .check { display:flex; align-items:flex-start; gap:12px; cursor:pointer; margin:0; font-size:1rem; }
+  .check input { flex:none; width:22px; height:22px; margin:1px 0 0; accent-color:var(--teal); cursor:pointer; }
+  .check + .hint { margin-left:34px; }
+  #chats:not(:empty) { display:grid; gap:8px; margin-top:10px; }
+  #chats button { text-align:left; overflow-wrap:anywhere; }
+  .buzz { display:flex; align-items:center; gap:10px 16px; flex-wrap:wrap; margin-top:14px; }
+  @media (max-width:480px) { .row { grid-template-columns:minmax(0,1fr); } }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header class="top"><h1>Little Pharmacist</h1>
-    <nav><a href="/dashboard">Dashboard</a><a href="/medicines">Medicines</a><a href="/alerts" aria-current="page">Alerts</a><button class="ghost" id="out">Log out</button></nav></header>
+  <header class="top">
+    <h1 class="brand"><img src="/static/favicon.svg" alt="">Little Pharmacist</h1>
+    <nav aria-label="Pages"><a href="/dashboard">Dashboard</a><a href="/medicines">Medicines</a><a href="/alerts" aria-current="page">Alerts</a></nav>
+    <button class="quiet" id="out">Log out</button>
+  </header>
 
+  <main class="stack" style="max-width:720px;margin:0 auto">
   <section class="card">
-    <h2>Caregiver alerts <span class="status off" id="status">Off</span></h2>
-    <p class="sub" style="margin:0">If a medicine is not marked taken in time, the caregiver gets a Telegram message. Free. Needs internet on the Pi.</p>
-  </section>
+    <div class="head"><h2>Caregiver alerts</h2><span class="status" id="status">Off</span></div>
+    <p class="muted" id="statusText"></p>
 
-  <section class="card">
-    <h2>Set up once (about 3 minutes)</h2>
-    <ol>
-      <li>In Telegram, open <b>@BotFather</b>, send <code>/newbot</code>, pick a name. It replies with a <b>token</b>: paste it below.</li>
-      <li>Open your new bot in Telegram and press <b>Start</b> (from the caregiver's phone).</li>
-      <li>Click <b>Find my chat ID</b>, then <b>Send test message</b>.</li>
-      <li>Turn alerts on and <b>Save</b>.</li>
-    </ol>
-  </section>
+    <details id="steps">
+      <summary>How to set it up (about 3 minutes)</summary>
+      <ol>
+        <li>In Telegram, open <b>@BotFather</b>, send <code>/newbot</code> and pick a name. It replies with a <b>token</b>: paste it below.</li>
+        <li>On the caregiver's phone, open your new bot in Telegram and press <b>Start</b>.</li>
+        <li>Press <b>Find my chat ID</b>, then <b>Send test message</b>.</li>
+        <li>Tick <b>Turn alerts on</b> and press <b>Save</b>.</li>
+      </ol>
+    </details>
 
-  <section class="card">
-    <form id="f">
+    <form id="f" class="stack">
       <div>
         <label for="token">Bot token</label>
         <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="123456789:AAE...">
         <p class="hint" id="tokenHint"></p>
       </div>
       <div>
+        <label for="chat">Caregiver chat ID</label>
         <div class="row">
-          <div><label for="chat">Caregiver chat ID</label><input id="chat" inputmode="numeric" autocomplete="off" placeholder="e.g. 123456789"></div>
+          <input id="chat" autocomplete="off" placeholder="e.g. 123456789">
           <button type="button" class="ghost" id="find">Find my chat ID</button>
         </div>
         <div id="chats"></div>
       </div>
       <div>
-        <label for="minutes">Alert if not taken after (minutes)</label>
+        <label for="minutes">Minutes to wait before telling the caregiver</label>
         <input id="minutes" type="number" min="1" max="1440" value="30">
       </div>
-      <label class="switch"><input type="checkbox" id="enabled"> Alerts on</label>
+      <label class="check"><input type="checkbox" id="enabled"> Turn alerts on</label>
       <div>
-        <label class="switch"><input type="checkbox" id="remember"> Remember the token and chat ID on this device</label>
-        <p class="hint" id="rememberHint">Saved in this browser too, so a new or reset Pi is filled in for you. Only tick this on your own phone or laptop.</p>
+        <label class="check"><input type="checkbox" id="remember"> Remember the token and chat ID on this device</label>
+        <p class="hint" id="rememberHint">Fills them in for you on a new or reset Pi. Only tick this on your own phone or laptop.</p>
       </div>
       <div class="actions">
         <button type="submit" id="save">Save</button>
         <button type="button" class="ghost" id="test">Send test message</button>
-        <button type="button" class="ghost" id="forget" hidden>Forget on this device</button>
+        <button type="button" class="quiet" id="forget" hidden>Forget on this device</button>
       </div>
-      <p id="msg" role="status"></p>
+      <p id="msg" class="msg" role="status"></p>
     </form>
   </section>
+
+  <section class="card">
+    <h2>Buzzer</h2>
+    <p class="muted" style="margin-top:6px">Beeps for 10 seconds when a medicine is due. Mark taken stops it early.</p>
+    <div class="buzz"><button type="button" class="ghost" id="buzz">Test buzzer (3 s)</button><span id="buzzMsg" role="status"></span></div>
+  </section>
+  </main>
 </div>
+<script src="/static/app.js"></script>
 <script>
-const $ = id => document.getElementById(id);
-function say(text, ok) { $('msg').textContent = text; $('msg').className = ok ? 'ok' : 'err'; }
+function say(text, ok) { $('msg').textContent = text; $('msg').className = ok ? 'msg ok' : 'msg'; }
 
 async function api(url, opts) {
   try {
@@ -128,7 +122,7 @@ function syncRemember() {
 function show(s) {
   $('chat').value = s.chat_id; $('minutes').value = s.minutes; $('enabled').checked = s.enabled;
   $('token').value = '';
-  $('token').placeholder = s.token_set ? 'Saved (ends in ' + s.token_hint + '). Leave empty to keep it.' : '123456789:AAE...';
+  $('token').placeholder = s.token_set ? 'Saved (ends in ' + s.token_hint + ')' : '123456789:AAE...';
   $('tokenHint').textContent = s.token_set ? 'A token is saved. Type a new one only to replace it.' : 'Kept only on the Pi, never shown again after saving.';
   // Pi has nothing yet but this device remembers it: fill it in (user still clicks Save).
   const local = readLocal();
@@ -139,7 +133,11 @@ function show(s) {
   if (local && !s.chat_id && local.chat_id) $('chat').value = local.chat_id;
   syncRemember();
   $('status').textContent = s.enabled ? 'On' : 'Off';
-  $('status').className = 'status ' + (s.enabled ? 'on' : 'off');
+  $('status').className = 'status' + (s.enabled ? ' on' : '');
+  $('statusText').textContent = s.enabled
+    ? 'If a medicine is not marked taken within ' + s.minutes + ' minute' + (s.minutes === 1 ? '' : 's') + ', the caregiver gets a Telegram message.'
+    : 'Nobody is told about a missed medicine. Fill in the form below, turn alerts on and save.';
+  $('steps').open = !(s.token_set && s.chat_id);   // already set up: keep the steps folded away
 }
 
 async function busy(btn, fn) {
@@ -197,7 +195,14 @@ $('forget').onclick = () => {
   say('Forgotten on this device. The Pi still has its own copy.', true);
 };
 
-$('out').onclick = async () => { await fetch('/logout', {method:'POST'}); location = '/login'; };
+$('buzz').onclick = () => busy($('buzz'), async () => {
+  const m = $('buzzMsg'); m.textContent = '';
+  const r = await api('/api/buzzer/test', {method:'POST'});
+  if (!r) { m.textContent = "Can't reach the Pi."; m.className = 'msg'; return; }
+  if (!r.ok) { m.textContent = await errorOf(r); m.className = 'msg'; return; }
+  m.textContent = 'Beeping on the Pi…'; m.className = 'msg ok';
+});
+
 (async () => { const r = await api('/api/settings'); if (r && r.ok) show(await r.json()); })();
 </script>
 </body>

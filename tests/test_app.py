@@ -3,9 +3,14 @@
 Uses a throwaway doses file and a fake clock; never touches doses.json or the GPIO pins."""
 import json
 import os
+import re
+import socket
 import sys
 import tempfile
+import threading
+import time
 import unittest
+import urllib.request
 from datetime import date, datetime
 from pathlib import Path
 
@@ -17,6 +22,7 @@ TMP = Path(tempfile.mkdtemp())
 os.environ["PHARM_DATA"] = str(TMP / "doses.json")
 os.environ["PHARM_SETTINGS"] = str(TMP / "settings.json")
 os.environ["PHARM_NO_ALERT_LOOP"] = "1"  # tests call check_missed() themselves
+os.environ["PHARM_NO_LED_LOOP"] = "1"    # tests call check_buzz() themselves
 # A box-3 dose saved by an older version: must be removed when the app starts.
 (TMP / "doses.json").write_text(json.dumps([
     {"id": "old1", "name": "Keep", "time": "08:00", "box": 1, "last_taken": None, "created": "2026-12-01"},
@@ -187,10 +193,25 @@ class Api(unittest.TestCase):
         self.assertEqual(len(json.loads(app.DATA.read_text())), 1)
 
     def test_pages(self):
-        for p in ("/dashboard", "/medicines", "/static/medicines.json", "/static/medicines-db.js"):
+        for p in ("/dashboard", "/medicines", "/alerts", "/static/medicines.json", "/static/medicines-db.js"):
             with self.c.get(p) as r:
                 self.assertEqual(r.status_code, 200, p)
         self.assertEqual(self.c.get("/").headers["Location"], "/dashboard")
+
+    def test_files_used_by_pages_exist(self):
+        """Every /static file a page asks for is there, also before logging in (the login page needs it)."""
+        for page in (ROOT / "static").glob("*.html"):
+            files = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.read_text(encoding="utf-8"))
+            self.assertIn("/static/app.css", files, page.name)
+            for f in files:
+                with app.app.test_client().get(f) as r:
+                    self.assertEqual(r.status_code, 200, f"{page.name}: {f}")
+
+    def test_due_dose_says_which_day_it_is_from(self):
+        self.add(time="23:00")
+        self.assertIsNone(self.c.get("/api/doses").get_json()[0]["due_on"])
+        at(2026, 12, 14, 3, 0)  # the next night: still due, from the day before
+        self.assertEqual(self.c.get("/api/doses").get_json()[0]["due_on"], "2026-12-13")
 
 
 TOKEN = "123456789:AAEabcdefghijklmnopqrstuvwxyz0123456"
@@ -346,6 +367,110 @@ class Alerts(unittest.TestCase):
         self.assertIn("settings.json", ignored)
 
 
+class FakeBuzzer:
+    def __init__(self):
+        self.ons = 0
+        self.state = False
+
+    def on(self):
+        self.ons += 1
+        self.state = True
+
+    def off(self):
+        self.state = False
+
+
+class BuzzerTests(unittest.TestCase):
+    def setUp(self):
+        self._real = app.buzzer
+        app.buzzer = FakeBuzzer()
+        self._pattern = app.BUZZ_PATTERN
+        app.BUZZ_PATTERN = [(0.01, 0.01)]  # fast beeps for the tests
+        app.stop_buzz()
+        self._wait_idle()
+        with app.lock:
+            app.save([])
+        self.c = app.app.test_client()
+        self.c.post("/login", data={"username": app.USERNAME, "password": app.PASSWORD})
+        at(2026, 12, 13, 8, 0)
+
+    def tearDown(self):
+        app.stop_buzz()
+        self._wait_idle()
+        app.buzzer = self._real
+        app.BUZZ_PATTERN = self._pattern
+
+    def _wait_idle(self, limit=3):
+        end = time.monotonic() + limit
+        while app._buzzing and time.monotonic() < end:
+            time.sleep(0.01)
+
+    def due(self):
+        with app.lock:
+            return [d for d in app.load() if app.is_due(d)]
+
+    def check(self):
+        with app.lock:  # same as the LED loop: read due doses and check them under one lock
+            return app.check_buzz([d for d in app.load() if app.is_due(d)])
+
+    def test_beeps_once_when_due_then_stops(self):
+        self.c.post("/api/doses", json={"name": "A", "time": "08:00", "box": 1})
+        self.assertEqual(len(self.check()), 1)
+        self.assertTrue(app._buzzing)
+        self.assertEqual(self.check(), [])            # same dose: no second beep
+        app.stop_buzz()
+        self._wait_idle()
+        self.assertFalse(app._buzzing)
+        self.assertGreater(app.buzzer.ons, 0)
+        self.assertFalse(app.buzzer.state)            # left off
+
+    def test_beeps_for_about_the_set_time(self):
+        t = time.monotonic()
+        app.start_buzz(0.3)
+        self._wait_idle()
+        self.assertGreaterEqual(time.monotonic() - t, 0.25)
+        self.assertFalse(app.buzzer.state)
+
+    def test_mark_taken_stops_beeping(self):
+        dose_id = self.c.post("/api/doses", json={"name": "A", "time": "08:00", "box": 1}).get_json()["id"]
+        app.start_buzz(5)
+        self.c.post(f"/api/doses/{dose_id}/taken")
+        self._wait_idle(1)
+        self.assertFalse(app._buzzing)
+
+    def test_not_due_yet_no_beep(self):
+        self.c.post("/api/doses", json={"name": "A", "time": "09:00", "box": 1})
+        self.assertEqual(self.check(), [])
+        self.assertEqual(app.buzzer.ons, 0)
+
+    def test_old_due_dose_after_restart_does_not_beep(self):
+        self.c.post("/api/doses", json={"name": "A", "time": "06:00", "box": 1})  # due 2 h ago
+        self.assertEqual(self.check(), [])
+        self.assertEqual(app.buzzer.ons, 0)
+        self.assertEqual(self.check(), [])            # and remembered, not re-checked as new
+
+    def test_beeps_again_next_day(self):
+        dose_id = self.c.post("/api/doses", json={"name": "A", "time": "08:00", "box": 1}).get_json()["id"]
+        self.check(); app.stop_buzz(); self._wait_idle()
+        self.c.post(f"/api/doses/{dose_id}/taken")
+        at(2026, 12, 14, 8, 1)
+        self.assertEqual(len(self.check()), 1)
+
+    def test_test_button(self):
+        self.assertEqual(self.c.post("/api/buzzer/test").status_code, 204)
+        app.buzzer = None
+        r = self.c.post("/api/buzzer/test")
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("GPIO 21", r.get_json()["error"])
+        self.assertEqual(app.app.test_client().post("/api/buzzer/test").status_code, 401)
+
+    def test_no_buzzer_still_works(self):
+        app.buzzer = None
+        self.c.post("/api/doses", json={"name": "A", "time": "08:00", "box": 1})
+        self.assertEqual(len(self.check()), 1)        # marked, no crash
+        self.assertFalse(app.start_buzz())
+
+
 class Requirements(unittest.TestCase):
     def test_every_outside_package_is_in_requirements(self):
         import re as _re
@@ -357,6 +482,41 @@ class Requirements(unittest.TestCase):
         outside = top - set(sys.stdlib_module_names)
         self.assertEqual(outside, {"flask", "gpiozero"}, "app.py imports changed: update requirements.txt")
         self.assertLessEqual(outside, reqs)
+
+
+class PiSetup(unittest.TestCase):
+    """http://habba.local: the app also answers on a second port (80 on the Pi)."""
+
+    def test_extra_port_answers_and_a_busy_port_is_harmless(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        threading.Thread(target=app.serve, args=(port,), daemon=True).start()
+        url = f"http://127.0.0.1:{port}/login"
+        for _ in range(50):
+            try:
+                with urllib.request.urlopen(url, timeout=2) as r:
+                    self.assertEqual(r.status, 200)
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            self.fail("the extra port never answered")
+        if os.name != "nt":  # Windows lets two programs share a port
+            second = threading.Thread(target=app.serve, args=(port,), daemon=True)
+            second.start()
+            second.join(5)
+            self.assertFalse(second.is_alive())
+        with urllib.request.urlopen(url, timeout=2) as r:
+            self.assertEqual(r.status, 200)
+
+    def test_setup_script_fills_in_the_whole_service_file(self):
+        service = (ROOT / "pharmacist.service").read_text(encoding="utf-8")
+        script = (ROOT / "setup-pi.sh").read_text(encoding="utf-8")
+        blanks = set(re.findall(r"@[A-Z]+@", service))
+        self.assertEqual(blanks, {"@USER@", "@DIR@", "@PYTHON@"})
+        for b in blanks:
+            self.assertIn(f"s|{b}|", script)
 
 
 class MedicinesList(unittest.TestCase):
